@@ -51,6 +51,14 @@ impl Accent {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Palette {
+    /// Behind everything in a window.
+    pub window: Color,
+    /// Behind text and lists that belong to the user.
+    pub view: Color,
+    /// Behind the list on the side of a window.
+    pub sidebar: Color,
+    /// Rows of settings.
+    pub card: Color,
     /// Text and symbols on surfaces.
     pub text: Color,
     /// Less important text.
@@ -65,8 +73,11 @@ pub struct Palette {
     pub control_hover: Color,
     pub accent: Color,
     pub accent_text: Color,
+    /// Buttons that delete something.
+    pub destructive: Color,
 }
 
+const DESTRUCTIVE: Color = Color::from_rgb(0xc4_2b_1c);
 const HOVER_OPACITY: f32 = 0.17;
 const CONTROL_OPACITY: f32 = 0.10;
 const DIM_TEXT_OPACITY: f32 = 0.6;
@@ -87,7 +98,17 @@ impl Palette {
                 0.08,
             ),
         };
+        let [window, view, sidebar, card] = match scheme {
+            ColorScheme::Light => [0xfa_fa_fb, 0xff_ff_ff, 0xeb_eb_ed, 0xff_ff_ff],
+            ColorScheme::Dark => [0x22_22_26, 0x1d_1d_20, 0x2e_2e_33, 0x34_34_38],
+        }
+        .map(Color::from_rgb);
         Self {
+            window,
+            view,
+            sidebar,
+            card,
+            destructive: DESTRUCTIVE,
             text: ink,
             dim_text: ink.with_opacity(DIM_TEXT_OPACITY),
             popover,

@@ -7,7 +7,18 @@ rust-version = "1.100"
 publish = false
 
 [dependencies]
+futures = { version = "0.3", optional = true }
 rtk = { path = "../rtk" }
+tracing = { version = "0.1", optional = true }
+zbus = { version = "6", optional = true }
+
+[features]
+# Controls for the windows of programs, which the desktop itself does not need.
+widgets = ["rtk/window", "dep:futures", "dep:tracing", "dep:zbus"]
+
+[[example]]
+name = "gallery"
+required-features = ["widgets"]
 
 [lints.rust]
 unsafe_code = "deny"
@@ -16,3 +27,9 @@ unused_must_use = "deny"
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 unwrap_used = "warn"
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+

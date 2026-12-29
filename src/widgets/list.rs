@@ -1,0 +1,69 @@
+//! Rows of settings and other lists.
+
+use rtk::{
+    Rect,
+    window::{Id, Response, Ui},
+};
+
+use super::Style;
+
+pub const ROW_HEIGHT: f32 = 54.0;
+pub const HEADING_HEIGHT: f32 = 36.0;
+const MARGIN: f32 = 14.0;
+const ICON_SIZE: f32 = 16.0;
+const RADIUS: f32 = 12.0;
+
+/// What a row shows, where empty texts are left out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RowContent<'a> {
+    pub symbol: Option<&'a str>,
+    pub title: &'a str,
+    pub subtitle: &'a str,
+}
+
+/// Draws the bold text over a group of rows and returns what is below.
+pub fn heading(ui: &mut Ui, style: &Style, area: Rect, text: &str) -> Rect {
+    let (line, rest) = area.split_top(HEADING_HEIGHT);
+    ui.text.draw(ui.canvas, text, line, style.bold());
+    rest
+}
+
+/// Draws the background for some rows and returns the rows with what is below.
+pub fn card(ui: &mut Ui, style: &Style, area: Rect, row_count: usize) -> (Vec<Rect>, Rect) {
+    let (whole, rest) = area.split_top(row_count as f32 * ROW_HEIGHT);
+    ui.canvas.fill_rounded(whole, RADIUS, style.palette.card);
+    ui.canvas
+        .stroke_rounded(whole, RADIUS, 1.0, style.palette.popover_border);
+    let rows: Vec<Rect> = (0..row_count)
+        .map(|index| Rect::new(whole.x, whole.y + index as f32 * ROW_HEIGHT, whole.width, ROW_HEIGHT))
+        .collect();
+    for row in rows.iter().skip(1) {
+        let line = Rect::new(row.x, row.y, row.width, 1.0);
+        ui.canvas.fill(line, style.palette.popover_border);
+    }
+    (rows, rest)
+}
+
+/// Draws one row and returns what happens to it with the space for a control at its end.
+pub fn list_row(ui: &mut Ui, style: &Style, id: Id, row: Rect, content: RowContent) -> (Response, Rect) {
+    let mut inside = Rect::new(row.x + MARGIN, row.y, row.width - MARGIN * 2.0, row.height);
+    let whole = inside;
+    let response = ui.sense(id, row);
+    if let Some(symbol) = content.symbol {
+        let (icon, rest) = inside.split_left(ICON_SIZE + MARGIN);
+        let icon = Rect::new(icon.x, icon.y, ICON_SIZE, icon.height);
+        style.symbol(ui, symbol, icon, style.palette.text);
+        inside = rest;
+    }
+    if content.subtitle.is_empty() {
+        ui.text.draw(ui.canvas, content.title, inside, style.text());
+    } else {
+        const EDGE: f32 = 8.0;
+        let (_, inside) = inside.split_top(EDGE);
+        let (top, bottom) = inside.split_top((ROW_HEIGHT - EDGE * 2.0) / 2.0);
+        let (bottom, _) = bottom.split_top(top.height);
+        ui.text.draw(ui.canvas, content.title, top, style.text());
+        ui.text.draw(ui.canvas, content.subtitle, bottom, style.small());
+    }
+    (response, whole)
+}

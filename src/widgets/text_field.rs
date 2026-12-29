@@ -1,0 +1,301 @@
+//! One line of text the user can edit.
+
+use std::time::Duration;
+
+use rtk::{
+    Rect,
+    window::{CursorIcon, Id, KeyPress, Keysym, Modifiers, Request, TextEvent, Ui},
+};
+
+use super::Style;
+
+const RADIUS: f32 = 9.0;
+const PADDING: f32 = 10.0;
+const CARET_WIDTH: f32 = 1.5;
+const CARET_INSET: f32 = 7.0;
+const SELECTION_OPACITY: f32 = 0.4;
+const FOCUS_WIDTH: f32 = 2.0;
+/// How long the caret is shown and hidden in turn.
+const BLINK_TIME: Duration = Duration::from_millis(600);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldEvent {
+    Changed,
+    /// The user pressed Enter.
+    Submitted,
+    /// The user pressed Escape.
+    Dismissed,
+}
+
+#[derive(Debug, Default)]
+pub struct TextField {
+    text: String,
+    /// The byte in the text where letters are added.
+    caret: usize,
+    /// The other end of the selection.
+    anchor: usize,
+    /// How much text is hidden at the start of a long line.
+    hidden: f32,
+}
+
+impl TextField {
+    pub fn new(text: impl Into<String>) -> Self {
+        let mut field = Self::default();
+        field.set_text(text);
+        field
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Replaces the text and selects all of it.
+    pub fn set_text(&mut self, text: impl Into<String>) {
+        self.text = text.into();
+        self.select(0, self.text.len());
+    }
+
+    pub fn select(&mut self, start: usize, end: usize) {
+        self.anchor = start;
+        self.caret = end;
+    }
+
+    fn selection(&self) -> std::ops::Range<usize> {
+        self.caret.min(self.anchor)..self.caret.max(self.anchor)
+    }
+
+    fn insert(&mut self, text: &str) {
+        let selection = self.selection();
+        // The field has one line, so other lines are joined.
+        let line = text.replace(['\r', '\n', '\t'], " ");
+        self.text.replace_range(selection.clone(), &line);
+        self.move_to(selection.start + line.len(), false);
+    }
+
+    fn move_to(&mut self, caret: usize, keeps_selection: bool) {
+        self.caret = caret;
+        if !keeps_selection {
+            self.anchor = caret;
+        }
+    }
+
+    /// Returns the start of the letter or word before a byte.
+    fn before(&self, byte: usize, by_word: bool) -> usize {
+        let text = &self.text[..byte];
+        if by_word {
+            let word_end = text.trim_end_matches(|letter: char| !letter.is_alphanumeric());
+            return word_end.trim_end_matches(char::is_alphanumeric).len();
+        }
+        text.char_indices().next_back().map_or(0, |(start, _)| start)
+    }
+
+    /// Returns the end of the letter or word after a byte.
+    fn after(&self, byte: usize, by_word: bool) -> usize {
+        let text = &self.text[byte..];
+        if by_word {
+            let word = text.trim_start_matches(|letter: char| !letter.is_alphanumeric());
+            return self.text.len() - word.trim_start_matches(char::is_alphanumeric).len();
+        }
+        byte + text.chars().next().map_or(0, char::len_utf8)
+    }
+
+    fn delete(&mut self, other_end: usize) {
+        if self.selection().is_empty() {
+            self.anchor = other_end;
+        }
+        self.insert("");
+    }
+
+    /// Reacts to a key and returns what it did, or gives the key back.
+    fn press(&mut self, ui: &mut Ui, press: &KeyPress) -> Option<FieldEvent> {
+        let Modifiers { is_shift, is_ctrl, .. } = press.modifiers;
+        match press.key {
+            Keysym::Return | Keysym::KP_Enter => return Some(FieldEvent::Submitted),
+            Keysym::Escape => return Some(FieldEvent::Dismissed),
+            Keysym::Left => self.move_to(self.before(self.caret, is_ctrl), is_shift),
+            Keysym::Right => self.move_to(self.after(self.caret, is_ctrl), is_shift),
+            Keysym::Home => self.move_to(0, is_shift),
+            Keysym::End => self.move_to(self.text.len(), is_shift),
+            Keysym::BackSpace => {
+                self.delete(self.before(self.caret, is_ctrl));
+                return Some(FieldEvent::Changed);
+            }
+            Keysym::Delete => {
+                self.delete(self.after(self.caret, is_ctrl));
+                return Some(FieldEvent::Changed);
+            }
+            _ if press.is(Modifiers::CTRL, Keysym::a) => self.select(0, self.text.len()),
+            _ if press.is(Modifiers::CTRL, Keysym::v) => ui.request(Request::Paste),
+            _ if press.is(Modifiers::CTRL, Keysym::c) => self.copy(ui),
+            _ if press.is(Modifiers::CTRL, Keysym::x) => {
+                self.copy(ui);
+                self.insert("");
+                return Some(FieldEvent::Changed);
+            }
+            _ => {
+                self.insert(press.typed()?);
+                return Some(FieldEvent::Changed);
+            }
+        }
+        None
+    }
+
+    fn copy(&self, ui: &mut Ui) {
+        let selection = self.selection();
+        if !selection.is_empty() {
+            ui.request(Request::Copy(self.text[selection].to_owned()));
+        }
+    }
+
+    /// Draws the field and returns the last thing the user did with it.
+    pub fn show(&mut self, ui: &mut Ui, style: &Style, id: Id, rect: Rect, hint: &str) -> Option<FieldEvent> {
+        let has_focus = ui.has_focus(id);
+        let mut result = None;
+        while has_focus && let Some(event) = take_field_event(ui) {
+            let done = match event {
+                TextEvent::Key(press) => self.press(ui, &press),
+                TextEvent::Pasted(text) => {
+                    self.insert(&text);
+                    Some(FieldEvent::Changed)
+                }
+            };
+            result = done.or(result);
+        }
+        let response = ui.control(id, rect);
+        if response.is_hovered {
+            ui.set_cursor(CursorIcon::Text);
+        }
+        let inside = Rect::new(rect.x + PADDING, rect.y, rect.width - PADDING * 2.0, rect.height);
+        let stops = ui.text.caret_stops(&self.text, style.text());
+        let nearest = |x: f32| {
+            let position = x - inside.x + self.hidden;
+            let distance = |stop: &&(usize, f32)| (stop.1 - position).abs();
+            let stop = stops.iter().min_by(|a, b| distance(a).total_cmp(&distance(b)));
+            stop.map_or(0, |(byte, _)| *byte)
+        };
+        match (response.pressed, ui.input.pointer) {
+            (Some((_, clicks)), _) if clicks > 1 => self.select(0, self.text.len()),
+            (Some((at, _)), _) => {
+                let caret = nearest(at.x);
+                self.move_to(caret, false);
+            }
+            (None, Some(pointer)) if response.is_held && !response.is_double_clicked => {
+                let caret = nearest(pointer.x);
+                self.move_to(caret, true);
+            }
+            _ => {}
+        }
+        self.draw(
+            ui,
+            style,
+            (rect, inside),
+            &stops,
+            ui.has_focus(id) && ui.input.has_focus,
+        );
+        if self.text.is_empty() {
+            let mut hint_style = style.text();
+            hint_style.color = style.palette.dim_text;
+            ui.text.draw(ui.canvas, hint, inside, hint_style);
+        }
+        result
+    }
+
+    fn draw(
+        &mut self,
+        ui: &mut Ui,
+        style: &Style,
+        (rect, inside): (Rect, Rect),
+        stops: &[(usize, f32)],
+        is_active: bool,
+    ) {
+        ui.canvas.fill_rounded(rect, RADIUS, style.palette.control);
+        let position = |byte: usize| {
+            let stop = stops.iter().rev().find(|(stop, _)| *stop <= byte);
+            stop.map_or(0.0, |(_, x)| *x)
+        };
+        let caret = position(self.caret);
+        let text_width = stops.last().map_or(0.0, |(_, x)| *x);
+        self.hidden = self
+            .hidden
+            .min(caret)
+            .max(caret + CARET_WIDTH - inside.width)
+            .min((text_width + CARET_WIDTH - inside.width).max(0.0));
+        let hidden = self.hidden;
+        let selection = self.selection();
+        let is_caret_shown = is_active && is_blink_on(ui);
+        ui.clipped(inside, |ui| {
+            let line = Rect::new(inside.x - hidden, inside.y, text_width + 1.0, inside.height);
+            let caret_top = inside.y + CARET_INSET;
+            let caret_height = inside.height - CARET_INSET * 2.0;
+            if is_active && !selection.is_empty() {
+                let (start, end) = (position(selection.start), position(selection.end));
+                let marked = Rect::new(line.x + start, caret_top, end - start, caret_height);
+                let color = style.palette.accent.with_opacity(SELECTION_OPACITY);
+                ui.canvas.fill(marked, color);
+            }
+            ui.text.draw(ui.canvas, &self.text, line, style.text());
+            if is_caret_shown {
+                let bar = Rect::new(line.x + caret, caret_top, CARET_WIDTH, caret_height);
+                ui.canvas.fill(bar, style.palette.text);
+            }
+        });
+        if is_active {
+            ui.canvas
+                .stroke_rounded(rect, RADIUS, FOCUS_WIDTH, style.palette.accent);
+        }
+    }
+}
+
+/// Takes the next event for a field but leaves the Tab key to the window.
+fn take_field_event(ui: &mut Ui) -> Option<TextEvent> {
+    let is_tab = |event: &rtk::window::Event| matches!(event, rtk::window::Event::Key(press) if [Keysym::Tab, Keysym::ISO_Left_Tab].contains(&press.key));
+    if ui.input.events.first().is_some_and(is_tab) {
+        return None;
+    }
+    ui.take_text_event()
+}
+
+/// Returns whether a blinking caret is shown now, and draws again when that changes.
+pub fn is_blink_on(ui: &mut Ui) -> bool {
+    ui.redraw_after(BLINK_TIME);
+    let time = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    (time.as_millis() / BLINK_TIME.as_millis()).is_multiple_of(2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typing_replaces_the_selection() {
+        let mut field = TextField::new("old name");
+        field.insert("new");
+        assert_eq!((field.text(), field.caret), ("new", 3));
+        field.insert("er\nname");
+        assert_eq!(field.text(), "newer name");
+    }
+
+    #[test]
+    fn words_and_letters_are_found_in_any_language() {
+        let field = TextField::new("Grüße, wide 世界");
+        let end = field.text().len();
+        assert_eq!(field.before(end, false), end - "界".len());
+        assert_eq!(&field.text()[field.before(end, true)..], "世界");
+        assert_eq!(&field.text()[..field.after(0, true)], "Grüße");
+        assert_eq!(field.before(0, true), 0);
+        assert_eq!(field.after(end, false), end);
+    }
+
+    #[test]
+    fn deleting_takes_the_selection_or_one_letter() {
+        let mut field = TextField::new("añb");
+        field.move_to(3, false);
+        field.delete(field.before(3, false));
+        assert_eq!((field.text(), field.caret), ("ab", 1));
+        field.select(0, 2);
+        field.delete(field.before(2, false));
+        assert_eq!(field.text(), "");
+    }
+}
