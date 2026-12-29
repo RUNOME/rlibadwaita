@@ -58,6 +58,8 @@ pub struct Palette {
     /// Menus and dialogs.
     pub popover: Color,
     pub popover_border: Color,
+    /// Title bars.
+    pub header_bar: Color,
     /// A button at rest.
     pub control: Color,
     pub control_hover: Color,
@@ -71,14 +73,25 @@ const DIM_TEXT_OPACITY: f32 = 0.6;
 
 impl Palette {
     pub fn new(scheme: ColorScheme, accent: Accent) -> Self {
-        let (ink, popover, border_opacity) = match scheme {
-            ColorScheme::Light => (Color::from_rgb(0x22_22_26), Color::from_rgb(0xfa_fa_fb), 0.12),
-            ColorScheme::Dark => (Color::WHITE, Color::from_rgb(0x36_36_3a), 0.08),
+        let (ink, popover, header_bar, border_opacity) = match scheme {
+            ColorScheme::Light => (
+                Color::from_rgb(0x22_22_26),
+                Color::from_rgb(0xfa_fa_fb),
+                Color::WHITE,
+                0.12,
+            ),
+            ColorScheme::Dark => (
+                Color::WHITE,
+                Color::from_rgb(0x36_36_3a),
+                Color::from_rgb(0x2e_2e_33),
+                0.08,
+            ),
         };
         Self {
             text: ink,
             dim_text: ink.with_opacity(DIM_TEXT_OPACITY),
             popover,
+            header_bar,
             popover_border: ink.with_opacity(border_opacity),
             control: ink.with_opacity(CONTROL_OPACITY),
             control_hover: ink.with_opacity(HOVER_OPACITY),
