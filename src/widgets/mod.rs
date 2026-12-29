@@ -10,6 +10,7 @@ mod scroll_area;
 mod style;
 mod tab_bar;
 mod text_field;
+mod thumbnails;
 mod toggle;
 
 pub use button::{ButtonKind, button, symbol_button};
@@ -22,4 +23,5 @@ pub use scroll_area::ScrollArea;
 pub use style::{Style, StyleWatch};
 pub use tab_bar::{TabAction, tab_bar};
 pub use text_field::{FieldEvent, TextField, is_blink_on};
+pub use thumbnails::Thumbnails;
 pub use toggle::{slider, switch};

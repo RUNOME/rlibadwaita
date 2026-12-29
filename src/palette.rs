@@ -29,8 +29,9 @@ pub enum Accent {
     Red,
     Pink,
     Purple,
-    #[default]
     Slate,
+    #[default]
+    Gray,
 }
 
 impl Accent {
@@ -45,6 +46,7 @@ impl Accent {
             Accent::Pink => 0xd5_61_99,
             Accent::Purple => 0x91_41_ac,
             Accent::Slate => 0x6f_83_96,
+            Accent::Gray => 0x74_74_78,
         })
     }
 }

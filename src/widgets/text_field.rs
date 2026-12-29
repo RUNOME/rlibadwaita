@@ -15,6 +15,8 @@ const CARET_WIDTH: f32 = 1.5;
 const CARET_INSET: f32 = 7.0;
 const SELECTION_OPACITY: f32 = 0.4;
 const FOCUS_WIDTH: f32 = 2.0;
+/// Stands for a letter of a password.
+const DOT: char = '•';
 /// How long the caret is shown and hidden in turn.
 const BLINK_TIME: Duration = Duration::from_millis(600);
 
@@ -36,6 +38,8 @@ pub struct TextField {
     anchor: usize,
     /// How much text is hidden at the start of a long line.
     hidden: f32,
+    /// Whether dots stand for the letters.
+    is_secret: bool,
 }
 
 impl TextField {
@@ -43,6 +47,30 @@ impl TextField {
         let mut field = Self::default();
         field.set_text(text);
         field
+    }
+
+    /// Makes an empty field whose text nobody can read or copy.
+    pub fn secret() -> Self {
+        Self {
+            is_secret: true,
+            ..Self::default()
+        }
+    }
+
+    /// Returns what the screen shows, with the place of each letter in both texts.
+    fn shown(&self) -> (String, impl Fn(usize) -> usize + use<>) {
+        let dots = self
+            .is_secret
+            .then(|| self.text.chars().map(|_| DOT).collect::<String>());
+        let starts: Vec<usize> = self.text.char_indices().map(|(start, _)| start).collect();
+        let (length, is_secret) = (self.text.len(), self.is_secret);
+        let place = move |byte: usize| {
+            if !is_secret {
+                return byte;
+            }
+            starts.get(byte / DOT.len_utf8()).copied().unwrap_or(length)
+        };
+        (dots.unwrap_or_else(|| self.text.clone()), place)
     }
 
     pub fn text(&self) -> &str {
@@ -127,7 +155,7 @@ impl TextField {
             _ if press.is(Modifiers::CTRL, Keysym::a) => self.select(0, self.text.len()),
             _ if press.is(Modifiers::CTRL, Keysym::v) => ui.request(Request::Paste),
             _ if press.is(Modifiers::CTRL, Keysym::c) => self.copy(ui),
-            _ if press.is(Modifiers::CTRL, Keysym::x) => {
+            _ if press.is(Modifiers::CTRL, Keysym::x) && !self.is_secret => {
                 self.copy(ui);
                 self.insert("");
                 return Some(FieldEvent::Changed);
@@ -142,7 +170,7 @@ impl TextField {
 
     fn copy(&self, ui: &mut Ui) {
         let selection = self.selection();
-        if !selection.is_empty() {
+        if !selection.is_empty() && !self.is_secret {
             ui.request(Request::Copy(self.text[selection].to_owned()));
         }
     }
@@ -166,7 +194,11 @@ impl TextField {
             ui.set_cursor(CursorIcon::Text);
         }
         let inside = Rect::new(rect.x + PADDING, rect.y, rect.width - PADDING * 2.0, rect.height);
-        let stops = ui.text.caret_stops(&self.text, style.text());
+        let (shown, place) = self.shown();
+        let mut stops = ui.text.caret_stops(&shown, style.text());
+        for stop in &mut stops {
+            stop.0 = place(stop.0);
+        }
         let nearest = |x: f32| {
             let position = x - inside.x + self.hidden;
             let distance = |stop: &&(usize, f32)| (stop.1 - position).abs();
@@ -189,7 +221,7 @@ impl TextField {
             ui,
             style,
             (rect, inside),
-            &stops,
+            (&shown, &stops),
             ui.has_focus(id) && ui.input.has_focus,
         );
         if self.text.is_empty() {
@@ -205,7 +237,7 @@ impl TextField {
         ui: &mut Ui,
         style: &Style,
         (rect, inside): (Rect, Rect),
-        stops: &[(usize, f32)],
+        (shown, stops): (&str, &[(usize, f32)]),
         is_active: bool,
     ) {
         ui.canvas.fill_rounded(rect, RADIUS, style.palette.control);
@@ -233,7 +265,7 @@ impl TextField {
                 let color = style.palette.accent.with_opacity(SELECTION_OPACITY);
                 ui.canvas.fill(marked, color);
             }
-            ui.text.draw(ui.canvas, &self.text, line, style.text());
+            ui.text.draw(ui.canvas, shown, line, style.text());
             if is_caret_shown {
                 let bar = Rect::new(line.x + caret, caret_top, CARET_WIDTH, caret_height);
                 ui.canvas.fill(bar, style.palette.text);
@@ -297,5 +329,15 @@ mod tests {
         field.select(0, 2);
         field.delete(field.before(2, false));
         assert_eq!(field.text(), "");
+    }
+
+    #[test]
+    fn a_secret_text_is_shown_as_dots() {
+        let mut field = TextField::secret();
+        field.set_text("aé1");
+        let (shown, place) = field.shown();
+        assert_eq!(shown, "•••");
+        let places: Vec<usize> = (0..=3).map(|index| place(index * DOT.len_utf8())).collect();
+        assert_eq!(places, [0, 1, 3, 4]);
     }
 }
