@@ -30,8 +30,9 @@ pub enum Accent {
     Pink,
     Purple,
     Slate,
-    #[default]
     Gray,
+    #[default]
+    Rust,
 }
 
 impl Accent {
@@ -47,6 +48,7 @@ impl Accent {
             Accent::Purple => 0x91_41_ac,
             Accent::Slate => 0x6f_83_96,
             Accent::Gray => 0x74_74_78,
+            Accent::Rust => 0xc4_54_1a,
         })
     }
 }
@@ -75,6 +77,10 @@ pub struct Palette {
     pub control_hover: Color,
     pub accent: Color,
     pub accent_text: Color,
+    /// Switched on and under the pointer.
+    pub accent_hover: Color,
+    /// Behind selected files, which stay readable on it.
+    pub selected: Color,
     /// Buttons that delete something.
     pub destructive: Color,
 }
@@ -82,6 +88,8 @@ pub struct Palette {
 const DESTRUCTIVE: Color = Color::from_rgb(0xc4_2b_1c);
 const HOVER_OPACITY: f32 = 0.17;
 const CONTROL_OPACITY: f32 = 0.10;
+const ACCENT_HOVER_SHARE: f32 = 0.12;
+const SELECTED_OPACITY: f32 = 0.35;
 const DIM_TEXT_OPACITY: f32 = 0.6;
 
 impl Palette {
@@ -120,6 +128,8 @@ impl Palette {
             control_hover: ink.with_opacity(HOVER_OPACITY),
             accent: accent.color(),
             accent_text: Color::WHITE,
+            accent_hover: accent.color().mix(Color::WHITE, ACCENT_HOVER_SHARE),
+            selected: accent.color().with_opacity(SELECTED_OPACITY),
         }
     }
 }
