@@ -1,0 +1,107 @@
+//! Colors of the light and dark styles.
+
+use rtk::Color;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ColorScheme {
+    Light,
+    #[default]
+    Dark,
+}
+
+impl ColorScheme {
+    pub fn toggled(self) -> Self {
+        match self {
+            ColorScheme::Light => ColorScheme::Dark,
+            ColorScheme::Dark => ColorScheme::Light,
+        }
+    }
+}
+
+/// The color that marks what is selected or switched on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Accent {
+    Blue,
+    Teal,
+    Green,
+    Yellow,
+    Orange,
+    Red,
+    Pink,
+    Purple,
+    #[default]
+    Slate,
+}
+
+impl Accent {
+    pub fn color(self) -> Color {
+        Color::from_rgb(match self {
+            Accent::Blue => 0x35_84_e4,
+            Accent::Teal => 0x21_90_a4,
+            Accent::Green => 0x3a_94_4a,
+            Accent::Yellow => 0xc8_88_00,
+            Accent::Orange => 0xed_5b_00,
+            Accent::Red => 0xe6_2d_42,
+            Accent::Pink => 0xd5_61_99,
+            Accent::Purple => 0x91_41_ac,
+            Accent::Slate => 0x6f_83_96,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Palette {
+    /// Text and symbols on surfaces.
+    pub text: Color,
+    /// Less important text.
+    pub dim_text: Color,
+    /// Menus and dialogs.
+    pub popover: Color,
+    pub popover_border: Color,
+    /// A button at rest.
+    pub control: Color,
+    pub control_hover: Color,
+    pub accent: Color,
+    pub accent_text: Color,
+}
+
+const HOVER_OPACITY: f32 = 0.17;
+const CONTROL_OPACITY: f32 = 0.10;
+const DIM_TEXT_OPACITY: f32 = 0.6;
+
+impl Palette {
+    pub fn new(scheme: ColorScheme, accent: Accent) -> Self {
+        let (ink, popover, border_opacity) = match scheme {
+            ColorScheme::Light => (Color::from_rgb(0x22_22_26), Color::from_rgb(0xfa_fa_fb), 0.12),
+            ColorScheme::Dark => (Color::WHITE, Color::from_rgb(0x36_36_3a), 0.08),
+        };
+        Self {
+            text: ink,
+            dim_text: ink.with_opacity(DIM_TEXT_OPACITY),
+            popover,
+            popover_border: ink.with_opacity(border_opacity),
+            control: ink.with_opacity(CONTROL_OPACITY),
+            control_hover: ink.with_opacity(HOVER_OPACITY),
+            accent: accent.color(),
+            accent_text: Color::WHITE,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn schemes_use_opposite_text() {
+        let light = Palette::new(ColorScheme::Light, Accent::default());
+        let dark = Palette::new(ColorScheme::Dark, Accent::default());
+        assert!(light.text.red < light.popover.red);
+        assert!(dark.text.red > dark.popover.red);
+    }
+
+    #[test]
+    fn toggling_twice_returns_to_the_start() {
+        assert_eq!(ColorScheme::Dark.toggled().toggled(), ColorScheme::Dark);
+    }
+}
