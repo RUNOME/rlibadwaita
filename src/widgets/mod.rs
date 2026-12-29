@@ -2,6 +2,7 @@
 
 mod button;
 mod file_picker;
+mod find_field;
 mod header_bar;
 mod list;
 mod menu;
@@ -15,6 +16,7 @@ mod toggle;
 
 pub use button::{ButtonKind, button, symbol_button};
 pub use file_picker::{FilePicker, PickerEvent, PickerKind};
+pub use find_field::{FindEvent, FindField};
 pub use header_bar::HeaderBar;
 pub use list::{HEADING_HEIGHT, ROW_HEIGHT, RowContent, card, heading, list_row};
 pub use menu::{Menu, MenuItem};

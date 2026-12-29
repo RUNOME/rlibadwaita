@@ -169,10 +169,15 @@ impl TextField {
     }
 
     fn copy(&self, ui: &mut Ui) {
-        let selection = self.selection();
-        if !selection.is_empty() && !self.is_secret {
-            ui.request(Request::Copy(self.text[selection].to_owned()));
+        if let Some(text) = self.copyable_text() {
+            ui.request(Request::Copy(text));
         }
+    }
+
+    /// Returns the selected text, which is never that of a password.
+    fn copyable_text(&self) -> Option<String> {
+        let text = &self.text[self.selection()];
+        (!text.is_empty() && !self.is_secret).then(|| text.to_owned())
     }
 
     /// Draws the field and returns the last thing the user did with it.
@@ -199,8 +204,9 @@ impl TextField {
         for stop in &mut stops {
             stop.0 = place(stop.0);
         }
+        let hidden = self.hidden;
         let nearest = |x: f32| {
-            let position = x - inside.x + self.hidden;
+            let position = x - inside.x + hidden;
             let distance = |stop: &&(usize, f32)| (stop.1 - position).abs();
             let stop = stops.iter().min_by(|a, b| distance(a).total_cmp(&distance(b)));
             stop.map_or(0, |(byte, _)| *byte)
@@ -216,6 +222,17 @@ impl TextField {
                 self.move_to(caret, true);
             }
             _ => {}
+        }
+        if let Some(at) = response.middle_at {
+            let caret = nearest(at.x);
+            self.move_to(caret, false);
+            ui.focus(id);
+            ui.request(Request::PasteMarked);
+        }
+        if response.is_released
+            && let Some(text) = self.copyable_text()
+        {
+            ui.request(Request::OfferMarked(text));
         }
         self.draw(
             ui,
