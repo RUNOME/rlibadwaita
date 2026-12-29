@@ -1,5 +1,7 @@
 //! A list of actions that lies over the window.
 
+use std::borrow::Cow;
+
 use rtk::{
     Align, Color, Point, Rect, Size,
     window::{Id, Keysym, Modifiers, Ui},
@@ -18,10 +20,10 @@ const ROW_RADIUS: f32 = 7.0;
 const EDGE_GAP: f32 = 6.0;
 const DISABLED_OPACITY: f32 = 0.4;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MenuItem<A> {
     Action {
-        label: &'static str,
+        label: Cow<'static, str>,
         /// Keys that do the same, or nothing.
         shortcut: &'static str,
         action: A,
@@ -31,9 +33,9 @@ pub enum MenuItem<A> {
 }
 
 impl<A> MenuItem<A> {
-    pub fn new(label: &'static str, shortcut: &'static str, action: A) -> Self {
+    pub fn new(label: impl Into<Cow<'static, str>>, shortcut: &'static str, action: A) -> Self {
         MenuItem::Action {
-            label,
+            label: label.into(),
             shortcut,
             action,
             is_enabled: true,

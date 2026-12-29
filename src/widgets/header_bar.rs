@@ -23,6 +23,7 @@ pub struct HeaderBar {
 
 impl HeaderBar {
     pub const HEIGHT: f32 = HEIGHT;
+    pub const BUTTON_SIZE: f32 = BUTTON_SIZE;
 
     /// Draws the bar at the top of an area and returns it with the rest of the area.
     pub fn new(ui: &mut Ui, style: &Style, area: Rect, has_close_button: bool) -> (Self, Rect) {
