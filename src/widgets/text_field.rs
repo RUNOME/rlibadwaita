@@ -241,7 +241,15 @@ impl TextField {
             (&shown, &stops),
             ui.has_focus(id) && ui.input.has_focus,
         );
-        if self.text.is_empty() {
+        // An input method could store what it sees, so it gets no passwords.
+        if !self.is_secret {
+            let caret = stops.iter().rev().find(|(stop, _)| *stop <= self.caret);
+            let left = inside.x - self.hidden + caret.map_or(0.0, |(_, x)| *x);
+            let height = inside.height - CARET_INSET * 2.0;
+            let caret = Rect::new(left, inside.y + CARET_INSET, CARET_WIDTH, height);
+            ui.type_at(id, caret, style.text(), style.palette.control);
+        }
+        if self.text.is_empty() && ui.input.unfinished_text.is_empty() {
             let mut hint_style = style.text();
             hint_style.color = style.palette.dim_text;
             ui.text.draw(ui.canvas, hint, inside, hint_style);
