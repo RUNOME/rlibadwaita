@@ -10,7 +10,9 @@ use super::{Style, button::symbol_button};
 const HEIGHT: f32 = 47.0;
 const BUTTON_SIZE: f32 = 34.0;
 const GAP: f32 = 6.0;
-const CLOSE_CIRCLE_SIZE: f32 = 24.0;
+const CIRCLE_SIZE: f32 = 24.0;
+/// Space of a window button, which is less than that of others because its circle is small.
+const WINDOW_BUTTON_WIDTH: f32 = 31.0;
 const TITLE_GAP: f32 = 12.0;
 const INACTIVE_TITLE_OPACITY: f32 = 0.5;
 
@@ -26,30 +28,47 @@ impl HeaderBar {
     pub const BUTTON_SIZE: f32 = BUTTON_SIZE;
 
     /// Draws the bar at the top of an area and returns it with the rest of the area.
-    pub fn new(ui: &mut Ui, style: &Style, area: Rect, has_close_button: bool) -> (Self, Rect) {
+    ///
+    /// Bars in the upper right corner of a window have its buttons.
+    pub fn new(ui: &mut Ui, style: &Style, area: Rect, has_window_buttons: bool) -> (Self, Rect) {
         let (bar, rest) = area.split_top(HEIGHT);
         let mut header = Self {
             bar,
             start: bar.x + GAP,
             end: bar.right() - GAP,
         };
-        if has_close_button && !ui.window.is_fullscreen {
-            header.close_button(ui, style);
+        if has_window_buttons && !ui.window.is_fullscreen {
+            header.window_buttons(ui, style);
         }
         (header, rest)
     }
 
-    fn close_button(&mut self, ui: &mut Ui, style: &Style) {
-        let rect = self.place_end(BUTTON_SIZE);
-        // The close button is not a stop for the Tab key, because Alt+F4 does the same.
-        let response = ui.sense(Id::new("window-close"), rect);
-        let circle = Rect::centered_at(rect.center(), Size::new(CLOSE_CIRCLE_SIZE, CLOSE_CIRCLE_SIZE));
-        let color = style.control_color(response, style.palette.control);
-        ui.canvas.fill_rounded(circle, CLOSE_CIRCLE_SIZE / 2.0, color);
-        style.symbol(ui, "window-close-symbolic", circle, style.palette.text);
-        if response.is_clicked {
-            ui.request(Request::Close);
+    /// Draws the buttons to minimize, maximize and close the window.
+    fn window_buttons(&mut self, ui: &mut Ui, style: &Style) {
+        let maximize = if ui.window.is_maximized {
+            "window-restore-symbolic"
+        } else {
+            "window-maximize-symbolic"
+        };
+        let buttons = [
+            ("window-close-symbolic", Request::Close),
+            (maximize, Request::ToggleMaximize),
+            ("window-minimize-symbolic", Request::Minimize),
+        ];
+        for (place, (symbol, request)) in buttons.into_iter().enumerate() {
+            self.end -= WINDOW_BUTTON_WIDTH;
+            let rect = self.centered(self.end, WINDOW_BUTTON_WIDTH);
+            // These are no stops for the Tab key, because shortcuts of the desktop do the same.
+            let response = ui.sense(Id::new(("window-button", place)), rect);
+            let circle = Rect::centered_at(rect.center(), Size::new(CIRCLE_SIZE, CIRCLE_SIZE));
+            let color = style.control_color(response, style.palette.control);
+            ui.canvas.fill_rounded(circle, CIRCLE_SIZE / 2.0, color);
+            style.symbol(ui, symbol, circle, style.palette.text);
+            if response.is_clicked {
+                ui.request(request);
+            }
         }
+        self.end -= GAP;
     }
 
     fn centered(&self, x: f32, width: f32) -> Rect {
