@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use rtk::{
     Rect,
-    window::{CursorIcon, Id, KeyPress, Keysym, Modifiers, Request, TextEvent, Ui},
+    window::{Copied, CursorIcon, DropKind, Id, KeyPress, Keysym, Modifiers, Request, TextEvent, Ui},
 };
 
 use super::Style;
@@ -233,6 +233,15 @@ impl TextField {
             self.move_to(caret, false);
             ui.focus(id);
             ui.request(Request::PasteMarked);
+        }
+        let drop = ui.drop_area(rect, &[DropKind::Text]);
+        if let (Some(at), Some(Copied::Text(text))) = (drop.at, drop.dropped) {
+            let caret = nearest(at.x);
+            self.move_to(caret, false);
+            self.insert(&text);
+            ui.focus(id);
+            ui.refresh();
+            return Some(FieldEvent::Changed);
         }
         if response.is_released
             && let Some(text) = self.copyable_text()
