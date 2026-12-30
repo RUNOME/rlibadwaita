@@ -16,6 +16,21 @@ const RADIUS: f32 = 15.0;
 const MAX_LINES: usize = 8;
 const SHADE_OPACITY: f32 = 0.45;
 
+/// Darkens the window, draws an empty dialog in its middle and returns where it is.
+pub(super) fn draw_dialog(ui: &mut Ui, style: &Style, wanted: Size) -> Rect {
+    let area = ui.area;
+    ui.canvas.fill(area, Color::BLACK.with_opacity(SHADE_OPACITY));
+    let size = Size::new(
+        wanted.width.min(area.width - GAP * 2.0),
+        wanted.height.min(area.height - GAP * 2.0),
+    );
+    let rect = Rect::centered_at(area.center(), size);
+    ui.canvas.fill_rounded(rect, RADIUS, style.palette.popover);
+    ui.canvas
+        .stroke_rounded(rect, RADIUS, 1.0, style.palette.popover_border);
+    rect
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Answer<A> {
     pub label: &'static str,
@@ -39,17 +54,12 @@ impl<A: Copy> Question<'_, A> {
 
     /// Draws the question last, over everything else, and returns the answer.
     pub fn show(&self, ui: &mut Ui, style: &Style) -> Option<A> {
-        let area = ui.area;
-        ui.canvas.fill(area, Color::BLACK.with_opacity(SHADE_OPACITY));
-        let width = WIDTH.min(area.width - GAP * 2.0);
+        let width = WIDTH.min(ui.area.width - GAP * 2.0);
         let text_width = width - PADDING * 2.0;
         let body_style = style.text().align(Align::Center);
         let body_height = ui.text.paragraph_height(self.body, body_style, text_width, MAX_LINES);
         let height = PADDING * 2.0 + TITLE_HEIGHT + body_height + GAP * 2.0 + BUTTON_HEIGHT;
-        let rect = Rect::centered_at(area.center(), Size::new(width, height));
-        ui.canvas.fill_rounded(rect, RADIUS, style.palette.popover);
-        ui.canvas
-            .stroke_rounded(rect, RADIUS, 1.0, style.palette.popover_border);
+        let rect = draw_dialog(ui, style, Size::new(width, height));
         let (title, rest) = rect.inset(PADDING).split_top(TITLE_HEIGHT);
         ui.text
             .draw(ui.canvas, self.title, title, style.title().align(Align::Center));
