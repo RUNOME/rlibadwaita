@@ -23,6 +23,8 @@ pub const SMALL_TEXT_SIZE: f32 = 12.0;
 pub const TITLE_SIZE: f32 = 20.0;
 const SYMBOL_SIZE: f32 = 16.0;
 const FOCUS_RING_WIDTH: f32 = 2.0;
+/// From the control to the outer side of the ring.
+const FOCUS_RING_GAP: f32 = 4.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Style {
@@ -87,6 +89,11 @@ impl Style {
             ui.canvas
                 .stroke_rounded(rect, radius, FOCUS_RING_WIDTH, self.palette.accent);
         }
+    }
+
+    /// Marks a control that may have the color of the mark itself, with a gap around it.
+    pub fn outer_focus_ring(&self, ui: &mut Ui, response: Response, rect: Rect, radius: f32) {
+        self.focus_ring(ui, response, rect.inset(-FOCUS_RING_GAP), radius + FOCUS_RING_GAP);
     }
 
     /// Returns the background of a control for what the pointer does with it.

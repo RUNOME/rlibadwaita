@@ -30,7 +30,7 @@ pub fn switch(ui: &mut Ui, style: &Style, id: Id, area: Rect, is_on: bool) -> bo
     let knob_x = if is_on { rect.right() - radius } else { rect.x + radius };
     ui.canvas
         .fill_circle(Point::new(knob_x, rect.center().y), radius - KNOB_GAP, Color::WHITE);
-    style.focus_ring(ui, response, rect, radius);
+    style.outer_focus_ring(ui, response, rect, radius);
     response.is_clicked
 }
 

@@ -83,6 +83,8 @@ pub struct Palette {
     pub selected: Color,
     /// Buttons that delete something.
     pub destructive: Color,
+    /// Text that says what went wrong.
+    pub error_text: Color,
 }
 
 const DESTRUCTIVE: Color = Color::from_rgb(0xc4_2b_1c);
@@ -108,9 +110,9 @@ impl Palette {
                 0.08,
             ),
         };
-        let [window, view, sidebar, card] = match scheme {
-            ColorScheme::Light => [0xfa_fa_fb, 0xff_ff_ff, 0xeb_eb_ed, 0xff_ff_ff],
-            ColorScheme::Dark => [0x22_22_26, 0x1d_1d_20, 0x2e_2e_33, 0x34_34_38],
+        let [window, view, sidebar, card, error_text] = match scheme {
+            ColorScheme::Light => [0xfa_fa_fb, 0xff_ff_ff, 0xeb_eb_ed, 0xff_ff_ff, 0xc3_00_00],
+            ColorScheme::Dark => [0x22_22_26, 0x1d_1d_20, 0x2e_2e_33, 0x34_34_38, 0xff_93_8c],
         }
         .map(Color::from_rgb);
         Self {
@@ -119,6 +121,7 @@ impl Palette {
             sidebar,
             card,
             destructive: DESTRUCTIVE,
+            error_text,
             text: ink,
             dim_text: ink.with_opacity(DIM_TEXT_OPACITY),
             popover,

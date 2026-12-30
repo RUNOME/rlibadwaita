@@ -57,6 +57,11 @@ impl TextField {
         }
     }
 
+    /// Shows dots in place of the letters, or the letters again.
+    pub fn set_secret(&mut self, is_secret: bool) {
+        self.is_secret = is_secret;
+    }
+
     /// Returns what the screen shows, with the place of each letter in both texts.
     fn shown(&self) -> (String, impl Fn(usize) -> usize + use<>) {
         let dots = self

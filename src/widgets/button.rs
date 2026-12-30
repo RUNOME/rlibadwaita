@@ -49,7 +49,7 @@ pub fn button(ui: &mut Ui, style: &Style, id: Id, rect: Rect, label: &str, kind:
         ..style.bold().align(Align::Center)
     };
     ui.text.draw(ui.canvas, label, rect, label_style);
-    style.focus_ring(ui, response, rect, RADIUS);
+    style.outer_focus_ring(ui, response, rect, RADIUS);
     response
 }
 

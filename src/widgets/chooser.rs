@@ -14,8 +14,8 @@ const TITLE_HEIGHT: f32 = 34.0;
 const ROW_HEIGHT: f32 = 36.0;
 const ROW_RADIUS: f32 = 8.0;
 const MARK_SIZE: f32 = 16.0;
-/// Longer lists can be searched.
-const MAX_PLAIN_ROWS: usize = 12;
+/// Longer lists do not fit without scrolling and can be searched.
+const MAX_PLAIN_ROWS: usize = 9;
 
 /// What the user decided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
