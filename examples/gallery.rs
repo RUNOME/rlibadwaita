@@ -83,6 +83,7 @@ impl Gallery {
                     symbol: Some("preferences-system-symbolic"),
                     title: &format!("Setting {}", index + 1),
                     subtitle: if index % 2 == 0 { "What it does" } else { "" },
+                    ..RowContent::default()
                 };
                 let id = Id::new(("switch", index));
                 let end = Rect::new(row.x, row.y, row.width - MARGIN, row.height);

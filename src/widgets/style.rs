@@ -1,10 +1,7 @@
 //! The look of controls, which follows the style the user chose for the whole desktop.
 
 use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicU32, Ordering},
-    },
+    sync::{Arc, Mutex, PoisonError},
     thread,
 };
 
@@ -34,9 +31,13 @@ pub struct Style {
 
 impl Style {
     pub fn new(scheme: ColorScheme) -> Self {
+        Self::with_accent(scheme, Accent::default())
+    }
+
+    pub fn with_accent(scheme: ColorScheme, accent: Accent) -> Self {
         Self {
             scheme,
-            palette: Palette::new(scheme, Accent::default()),
+            palette: Palette::new(scheme, accent),
         }
     }
 
@@ -111,6 +112,7 @@ impl Style {
 
 const APPEARANCE: &str = "org.freedesktop.appearance";
 const COLOR_SCHEME: &str = "color-scheme";
+const ACCENT_COLOR: &str = "accent-color";
 const PREFER_LIGHT: u32 = 2;
 
 #[zbus::proxy(
@@ -124,52 +126,85 @@ trait PortalSettings {
     fn setting_changed(&self, namespace: &str, key: &str, value: OwnedVariant) -> zbus::Result<()>;
 }
 
-/// Follows the light or dark style of the desktop.
+/// Follows the light or dark style and the accent color of the desktop.
 pub struct StyleWatch {
-    /// The number the desktop uses for its style.
-    preferred: Arc<AtomicU32>,
+    style: Arc<Mutex<Style>>,
 }
 
 impl StyleWatch {
     pub fn start(waker: Waker) -> Self {
-        let preferred = Arc::new(AtomicU32::new(0));
-        let shared = preferred.clone();
+        // Without an answer the program stays dark, which is the style of the desktop too.
+        let style = Arc::new(Mutex::new(Style::new(ColorScheme::Dark)));
+        let shared = style.clone();
         let work = move || {
-            // Without an answer the program stays dark, which is the style of the desktop too.
-            if let Err(error) = zbus::block_on(follow_scheme(&shared, &waker)) {
+            if let Err(error) = zbus::block_on(follow_style(&shared, &waker)) {
                 debug!(%error, "The desktop does not tell its style");
             }
         };
         if let Err(error) = thread::Builder::new().name("style".to_owned()).spawn(work) {
             warn!(%error, "Could not follow the style of the desktop");
         }
-        Self { preferred }
+        Self { style }
     }
 
     pub fn style(&self) -> Style {
-        if self.preferred.load(Ordering::Relaxed) == PREFER_LIGHT {
-            Style::new(ColorScheme::Light)
-        } else {
-            Style::new(ColorScheme::Dark)
+        *self.style.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// What the desktop tells about its style, as far as it is known.
+#[derive(Default)]
+struct Appearance {
+    scheme: ColorScheme,
+    accent: Accent,
+}
+
+impl Appearance {
+    /// Takes over one setting of the desktop.
+    fn take(&mut self, key: &str, value: OwnedVariant) {
+        match key {
+            COLOR_SCHEME => {
+                if let Ok(scheme) = u32::try_from(value) {
+                    let is_light = scheme == PREFER_LIGHT;
+                    self.scheme = if is_light {
+                        ColorScheme::Light
+                    } else {
+                        ColorScheme::Dark
+                    };
+                }
+            }
+            ACCENT_COLOR => {
+                if let Ok(shares) = <(f64, f64, f64)>::try_from(value) {
+                    self.accent = Accent::from_shares(shares).unwrap_or_default();
+                }
+            }
+            _ => {}
         }
     }
 }
 
-async fn follow_scheme(preferred: &AtomicU32, waker: &Waker) -> zbus::Result<()> {
+async fn follow_style(style: &Mutex<Style>, waker: &Waker) -> zbus::Result<()> {
     let bus = Connection::session().await?;
     let settings = PortalSettingsProxy::new(&bus).await?;
     let mut changes = settings.receive_setting_changed().await?;
-    let set = |value: OwnedVariant| {
-        if let Ok(value) = u32::try_from(value) {
-            preferred.store(value, Ordering::Relaxed);
-            waker.wake();
-        }
+    let mut appearance = Appearance::default();
+    let show = |appearance: &Appearance| {
+        *style.lock().unwrap_or_else(PoisonError::into_inner) =
+            Style::with_accent(appearance.scheme, appearance.accent);
+        waker.wake();
     };
-    set(settings.read_one(APPEARANCE, COLOR_SCHEME).await?);
+    for key in [COLOR_SCHEME, ACCENT_COLOR] {
+        match settings.read_one(APPEARANCE, key).await {
+            Ok(value) => appearance.take(key, value),
+            Err(error) => debug!(%error, key, "The desktop does not have this setting"),
+        }
+    }
+    show(&appearance);
     while let Some(change) = changes.next().await {
         let change = change.args()?;
-        if (change.namespace, change.key) == (APPEARANCE, COLOR_SCHEME) {
-            set(change.value);
+        if change.namespace == APPEARANCE {
+            appearance.take(change.key, change.value);
+            show(&appearance);
         }
     }
     Ok(())

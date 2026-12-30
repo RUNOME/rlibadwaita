@@ -8,12 +8,15 @@ pub const ROW_HEIGHT: f32 = 54.0;
 pub const HEADING_HEIGHT: f32 = 36.0;
 const MARGIN: f32 = 14.0;
 const ICON_SIZE: f32 = 16.0;
+const APP_ICON_SIZE: f32 = 32.0;
 const RADIUS: f32 = 12.0;
 
 /// What a row shows, where empty texts are left out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RowContent<'a> {
     pub symbol: Option<&'a str>,
+    /// The name of a picture in color, such as the icon of an application.
+    pub icon: Option<&'a str>,
     pub title: &'a str,
     pub subtitle: &'a str,
 }
@@ -49,6 +52,15 @@ pub fn list_row(ui: &mut Ui, style: &Style, row: Rect, content: RowContent) -> R
         let (icon, rest) = inside.split_left(ICON_SIZE + MARGIN);
         let icon = Rect::new(icon.x, icon.y, ICON_SIZE, icon.height);
         style.symbol(ui, symbol, icon, style.palette.text);
+        inside = rest;
+    }
+    if let Some(name) = content.icon {
+        let (icon, rest) = inside.split_left(APP_ICON_SIZE + MARGIN);
+        let icon = Rect::centered_at(
+            rtk::Point::new(icon.x + APP_ICON_SIZE / 2.0, icon.center().y),
+            rtk::Size::new(APP_ICON_SIZE, APP_ICON_SIZE),
+        );
+        style.picture(ui, name, icon, None);
         inside = rest;
     }
     if content.subtitle.is_empty() {

@@ -33,11 +33,25 @@ pub enum Accent {
     Gray,
     #[default]
     Rust,
+    /// A color from another desktop.
+    Other(Color),
 }
 
 impl Accent {
+    /// Returns the accent with this color as the desktop tells it, in shares from 0 to 1.
+    pub fn from_shares((red, green, blue): (f64, f64, f64)) -> Option<Self> {
+        let is_share = |share: f64| (0.0..=1.0).contains(&share);
+        let channel = |share: f64| (share * f64::from(u8::MAX)).round() as u32;
+        // Other values mean that the user has no preference.
+        ([red, green, blue].into_iter().all(is_share)).then(|| {
+            let rgb = channel(red) << 16 | channel(green) << 8 | channel(blue);
+            Accent::Other(Color::from_rgb(rgb))
+        })
+    }
+
     pub fn color(self) -> Color {
         Color::from_rgb(match self {
+            Accent::Other(color) => return color,
             Accent::Blue => 0x35_84_e4,
             Accent::Teal => 0x21_90_a4,
             Accent::Green => 0x3a_94_4a,

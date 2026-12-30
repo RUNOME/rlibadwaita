@@ -19,6 +19,7 @@ const SLIDER_WIDTH: f32 = 220.0;
 const BUTTON_HEIGHT: f32 = 32.0;
 const MARK_SIZE: f32 = 16.0;
 const NOTE_LINES: usize = 4;
+const MESSAGE_SYMBOL_SIZE: f32 = 96.0;
 /// Share of a row that its value may take.
 const VALUE_SHARE: f32 = 0.55;
 
@@ -69,6 +70,20 @@ impl<'a, 'b> Page<'a, 'b> {
         place
     }
 
+    /// Takes a line of free space and splits it into equal places next to each other.
+    pub fn columns(&mut self, count: usize, height: f32) -> Vec<Rect> {
+        let line = self.space(height);
+        let gaps = count.saturating_sub(1) as f32 * GAP;
+        let width = (line.width - gaps) / count.max(1) as f32;
+        let place = |index: usize| Rect::new(line.x + index as f32 * (width + GAP), line.y, width, height);
+        (0..count).map(place).collect()
+    }
+
+    /// Returns whether something in the page can be seen now.
+    pub fn is_visible(&self, place: Rect) -> bool {
+        self.ui.is_visible(place)
+    }
+
     /// Starts a group of rows, with a heading unless it is empty.
     pub fn group(&mut self, title: &str, row_count: usize) {
         if !title.is_empty() {
@@ -99,7 +114,13 @@ impl<'a, 'b> Page<'a, 'b> {
     }
 
     /// Shows a text in the middle of a page that has nothing else.
-    pub fn message(&mut self, title: &str, text: &str) {
+    pub fn message(&mut self, symbol: &str, title: &str, text: &str) {
+        (_, self.rest) = self.rest.split_top(HEADING_HEIGHT);
+        let place = self.space(MESSAGE_SYMBOL_SIZE);
+        let size = Size::new(MESSAGE_SYMBOL_SIZE, MESSAGE_SYMBOL_SIZE);
+        let picture = Rect::centered_at(place.center(), size);
+        self.style
+            .picture(self.ui, symbol, picture, Some(self.style.palette.dim_text));
         let place = self.space(HEADING_HEIGHT * 2.0);
         let title_style = self.style.title().align(Align::Center);
         self.ui.text.draw(self.ui.canvas, title, place, title_style);
@@ -118,11 +139,16 @@ impl<'a, 'b> Page<'a, 'b> {
 
     /// Draws a row with a switch and returns whether the user flipped it.
     pub fn switch(&mut self, content: RowContent, is_on: bool) -> bool {
+        self.switch_named(content.title, content, is_on)
+    }
+
+    /// Draws a row with a switch in a group where titles may appear twice.
+    pub fn switch_named(&mut self, name: &str, content: RowContent, is_on: bool) -> bool {
         let row = self.rows.next().unwrap_or_default();
         let inside = Rect::new(row.x, row.y, row.width - GAP, row.height);
-        let switch_id = self.id("switch", content.title);
+        let switch_id = self.id("switch", name);
         let is_flipped = switch(self.ui, self.style, switch_id, inside, is_on);
-        let row_id = self.id("row", content.title);
+        let row_id = self.id("row", name);
         let response = self.ui.sense(row_id, row);
         list_row(self.ui, self.style, row, content);
         is_flipped || response.is_clicked
