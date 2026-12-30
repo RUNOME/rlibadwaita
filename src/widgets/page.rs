@@ -191,6 +191,11 @@ impl<'a, 'b> Page<'a, 'b> {
 
     /// Draws a row that leads to more choices and returns whether it was used.
     pub fn choice(&mut self, content: RowContent, value: &str) -> bool {
+        self.choice_with_room(content, value).0
+    }
+
+    /// Draws a row that leads to more choices and returns whether it was used, with the space before its arrow.
+    pub fn choice_with_room(&mut self, content: RowContent, value: &str) -> (bool, Rect) {
         let row = self.rows.next().unwrap_or_default();
         let id = self.id("choice", content.title);
         let control = self.ui.control(id, row);
@@ -203,7 +208,7 @@ impl<'a, 'b> Page<'a, 'b> {
             .symbol(self.ui, "go-next-symbolic", arrow, self.style.palette.dim_text);
         let (text, _) = inside.split_left(inside.width - MARK_SIZE - GAP);
         self.end_text(text, value);
-        control.is_clicked
+        (control.is_clicked, text)
     }
 
     /// Draws a row that is one of several choices and returns whether it was picked.
