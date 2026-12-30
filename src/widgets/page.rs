@@ -2,6 +2,7 @@
 
 use rtk::{
     Align, Rect, Size,
+    reader::PartKind,
     window::{Id, Ui},
 };
 
@@ -111,6 +112,7 @@ impl<'a, 'b> Page<'a, 'b> {
         self.ui
             .text
             .draw_paragraph(self.ui.canvas, text, place, style, NOTE_LINES);
+        self.ui.describe_text(place, PartKind::Text, text);
     }
 
     /// Shows a text in the middle of a page that has nothing else.
@@ -119,6 +121,8 @@ impl<'a, 'b> Page<'a, 'b> {
         let place = self.space(MESSAGE_SYMBOL_SIZE);
         let size = Size::new(MESSAGE_SYMBOL_SIZE, MESSAGE_SYMBOL_SIZE);
         let picture = Rect::centered_at(place.center(), size);
+        self.ui.describe_text(place, PartKind::Heading, title);
+        self.ui.describe_text(place, PartKind::Text, text);
         self.style
             .picture(self.ui, symbol, picture, Some(self.style.palette.dim_text));
         let place = self.space(HEADING_HEIGHT * 2.0);
@@ -133,6 +137,20 @@ impl<'a, 'b> Page<'a, 'b> {
 
     /// Draws the next row of the group and returns its inside.
     pub fn row(&mut self, content: RowContent) -> Rect {
+        let inside = self.control_row(content);
+        self.describe_row(inside, content, "");
+        inside
+    }
+
+    /// Tells screen readers what a row without a control says.
+    fn describe_row(&mut self, row: Rect, content: RowContent, value: &str) {
+        let parts = [content.title, value, content.subtitle];
+        let said: Vec<&str> = parts.into_iter().filter(|part| !part.is_empty()).collect();
+        self.ui.describe_text(row, PartKind::Text, &said.join(", "));
+    }
+
+    /// Draws a row whose control has the title of the row as its name.
+    fn control_row(&mut self, content: RowContent) -> Rect {
         let row = self.rows.next().unwrap_or_default();
         list_row(self.ui, self.style, row, content)
     }
@@ -147,6 +165,7 @@ impl<'a, 'b> Page<'a, 'b> {
         let row = self.rows.next().unwrap_or_default();
         let inside = Rect::new(row.x, row.y, row.width - GAP, row.height);
         let switch_id = self.id("switch", name);
+        self.ui.name_next(content.title);
         let is_flipped = switch(self.ui, self.style, switch_id, inside, is_on);
         let row_id = self.id("row", name);
         let response = self.ui.sense(row_id, row);
@@ -156,26 +175,29 @@ impl<'a, 'b> Page<'a, 'b> {
 
     /// Draws a row with a slider and returns the value the user chose from 0 to 1.
     pub fn slider(&mut self, content: RowContent, value: f32) -> Option<f32> {
-        let inside = self.row(content);
+        let inside = self.control_row(content);
         let width = SLIDER_WIDTH.min(inside.width * VALUE_SHARE);
         let place = Rect::new(inside.right() - width, inside.y, width, inside.height);
         let slider_id = self.id("slider", content.title);
+        self.ui.name_next(content.title);
         slider(self.ui, self.style, slider_id, place, value)
     }
 
     /// Draws a row with a field for text and returns what the user did in it.
     pub fn field(&mut self, content: RowContent, field: &mut TextField, hint: &str) -> Option<FieldEvent> {
-        let inside = self.row(content);
+        let inside = self.control_row(content);
         let width = inside.width * VALUE_SHARE;
         let top = inside.center().y - BUTTON_HEIGHT / 2.0;
         let place = Rect::new(inside.right() - width, top, width, BUTTON_HEIGHT);
         let field_id = self.id("field", content.title);
+        self.ui.name_next(content.title);
         field.show(self.ui, self.style, field_id, place, hint)
     }
 
     /// Draws a row with a text at its end.
     pub fn value(&mut self, content: RowContent, value: &str) {
-        let inside = self.row(content);
+        let inside = self.control_row(content);
+        self.describe_row(inside, content, value);
         self.end_text(inside, value);
     }
 
@@ -199,6 +221,9 @@ impl<'a, 'b> Page<'a, 'b> {
         let row = self.rows.next().unwrap_or_default();
         let id = self.id("choice", content.title);
         let control = self.ui.control(id, row);
+        let detail = [value, content.subtitle].join(" ");
+        self.ui
+            .describe_more(id, row, PartKind::Button, content.title, detail.trim());
         let color = self.style.control_color(control, rtk::Color::TRANSPARENT);
         self.ui.canvas.fill_rounded(row, GAP, color);
         self.style.focus_ring(self.ui, control, row, GAP);
@@ -216,6 +241,9 @@ impl<'a, 'b> Page<'a, 'b> {
         let row = self.rows.next().unwrap_or_default();
         let option_id = self.id("option", content.title);
         let control = self.ui.control(option_id, row);
+        let kind = PartKind::Choice(is_chosen);
+        self.ui
+            .describe_more(option_id, row, kind, content.title, content.subtitle);
         let color = self.style.control_color(control, rtk::Color::TRANSPARENT);
         self.ui.canvas.fill_rounded(row, GAP, color);
         self.style.focus_ring(self.ui, control, row, GAP);
@@ -231,6 +259,7 @@ impl<'a, 'b> Page<'a, 'b> {
     /// Draws a row with buttons at its end and returns which one was used.
     pub fn buttons(&mut self, name: &str, content: RowContent, buttons: &[RowButton]) -> Option<usize> {
         let row = self.rows.next().unwrap_or_default();
+        self.describe_row(row, content, "");
         let mut end = row.right() - GAP;
         let mut used = None;
         for (index, wanted) in buttons.iter().enumerate().rev() {
@@ -239,6 +268,7 @@ impl<'a, 'b> Page<'a, 'b> {
             let place = Rect::new(end - size.width, center_y - size.height / 2.0, size.width, size.height);
             end = place.x - GAP / 2.0;
             let id = Id::new(("row button", name, index));
+            self.ui.name_next(&format!("{} {}", wanted.label, content.title));
             if button(self.ui, self.style, id, place, wanted.label, wanted.kind).is_clicked {
                 used = Some(index);
             }

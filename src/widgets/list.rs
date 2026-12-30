@@ -1,6 +1,6 @@
 //! Rows of settings and other lists.
 
-use rtk::{Rect, window::Ui};
+use rtk::{Rect, reader::PartKind, window::Ui};
 
 use super::Style;
 
@@ -25,6 +25,7 @@ pub struct RowContent<'a> {
 pub fn heading(ui: &mut Ui, style: &Style, area: Rect, text: &str) -> Rect {
     let (line, rest) = area.split_top(HEADING_HEIGHT);
     ui.text.draw(ui.canvas, text, line, style.bold());
+    ui.describe_text(line, PartKind::Heading, text);
     rest
 }
 

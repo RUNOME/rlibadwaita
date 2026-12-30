@@ -2,6 +2,7 @@
 
 use rtk::{
     Align, Color, Rect, Size,
+    reader::PartKind,
     window::{Id, Keysym, Modifiers, Ui},
 };
 
@@ -63,6 +64,7 @@ impl Chooser {
         let bars = TITLE_HEIGHT * if can_search { 3.0 } else { 2.0 } + PADDING * 4.0;
         let height = (self.items.len() as f32 * ROW_HEIGHT + bars).min(MAX_HEIGHT);
         let rect = draw_dialog(ui, style, Size::new(WIDTH, height));
+        ui.describe(Id::new("chooser"), rect, PartKind::Dialog, self.title);
         let (title, mut rest) = rect.inset(PADDING).split_top(TITLE_HEIGHT);
         ui.text
             .draw(ui.canvas, self.title, title, style.bold().align(Align::Center));
@@ -154,7 +156,12 @@ impl Chooser {
                 if row.intersection(&area).height <= 0.0 {
                     continue;
                 }
-                let response = ui.sense(Id::new(("chooser-row", *index)), row);
+                let id = Id::new(("chooser-row", *index));
+                let response = ui.sense(id, row);
+                ui.describe(id, row, PartKind::Choice(*chosen == Some(*index)), &items[*index]);
+                if position == *cursor {
+                    ui.read(id);
+                }
                 let at_rest = if position == *cursor {
                     style.palette.control
                 } else {

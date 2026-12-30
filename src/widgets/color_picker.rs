@@ -2,6 +2,7 @@
 
 use rtk::{
     Align, Color, Point, Rect, Size,
+    reader::PartKind,
     window::{Id, Keysym, Modifiers, Ui},
 };
 
@@ -108,6 +109,7 @@ impl ColorPicker {
     /// Draws the dialog last, over everything else.
     pub fn show(&mut self, ui: &mut Ui, style: &Style) -> Option<ColorEvent> {
         let rect = draw_dialog(ui, style, DIALOG_SIZE);
+        ui.describe(Id::new("color picker"), rect, PartKind::Dialog, &self.title);
         let (title, rest) = rect.inset(PADDING).split_top(TITLE_HEIGHT);
         ui.text
             .draw(ui.canvas, &self.title, title, style.bold().align(Align::Center));
@@ -131,7 +133,7 @@ impl ColorPicker {
         let place = follow_mark(
             ui,
             style,
-            "shades",
+            "Shade",
             area,
             Point::new(tint.saturation, 1.0 - tint.brightness),
         );
@@ -156,7 +158,7 @@ impl ColorPicker {
             saturation: 1.0,
             brightness: 1.0,
         };
-        let place = follow_mark(ui, style, "hues", area, Point::new(self.tint.hue, MIDDLE));
+        let place = follow_mark(ui, style, "Hue", area, Point::new(self.tint.hue, MIDDLE));
         // The end of the rainbow is red again, where the mark would jump back to the start.
         let hue = place.x.min(LAST_HUE);
         self.set_tint(Tint { hue, ..self.tint });
@@ -209,7 +211,9 @@ impl ColorPicker {
 
 /// Moves a mark with the pointer or the arrow keys, where 0 and 1 are the sides of the area.
 fn follow_mark(ui: &mut Ui, style: &Style, name: &str, area: Rect, mut place: Point) -> Point {
-    let response = ui.control(Id::new(("color area", name)), area);
+    let id = Id::new(("color area", name));
+    let response = ui.control(id, area);
+    ui.describe(id, area, PartKind::Slider(place.x), name);
     if let (true, Some(pointer)) = (response.is_held, ui.input.pointer) {
         place = Point::new((pointer.x - area.x) / area.width, (pointer.y - area.y) / area.height);
     }

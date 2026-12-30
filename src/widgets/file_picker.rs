@@ -8,6 +8,7 @@ use std::{
 
 use rtk::{
     Align, Color, Rect, Size,
+    reader::PartKind,
     window::{Id, Keysym, Modifiers, Ui},
 };
 
@@ -162,6 +163,11 @@ impl FilePicker {
         let (top, rest) = rect.inset(PADDING).split_top(BAR_HEIGHT);
         let (middle, bottom) = rest.split_top(rest.height - BAR_HEIGHT);
 
+        let title = match self.kind {
+            PickerKind::Open => "Open a File",
+            PickerKind::Save => "Save a File",
+        };
+        ui.describe(Id::new("picker"), rect, PartKind::Dialog, title);
         self.show_path(ui, style, top);
         let mut chosen = self.show_entries(ui, style, middle.inset(PADDING / 2.0));
 
@@ -207,6 +213,7 @@ impl FilePicker {
         let (_, place) = rest.split_left(PADDING);
         let path = self.folder.display().to_string();
         ui.text.draw(ui.canvas, &path, place, style.bold());
+        ui.describe_text(place, PartKind::Heading, &path);
     }
 
     fn show_entries(&mut self, ui: &mut Ui, style: &Style, area: Rect) -> Option<PathBuf> {
@@ -231,7 +238,13 @@ impl FilePicker {
                 if row.intersection(&area).height <= 0.0 {
                     continue;
                 }
-                let response = ui.sense(Id::new(("picker-row", index)), row);
+                let id = Id::new(("picker-row", index));
+                let response = ui.sense(id, row);
+                let is_selected = *selected == Some(index);
+                ui.describe(id, row, PartKind::ListItem(is_selected), &entry.name);
+                if is_selected {
+                    ui.read(id);
+                }
                 let at_rest = if *selected == Some(index) {
                     style.palette.control_hover
                 } else {

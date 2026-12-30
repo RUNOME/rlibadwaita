@@ -2,6 +2,7 @@
 
 use rtk::{
     Align, Color, Rect,
+    reader::PartKind,
     window::{Id, Response, Ui},
 };
 
@@ -23,6 +24,7 @@ pub enum ButtonKind {
 pub fn button(ui: &mut Ui, style: &Style, id: Id, rect: Rect, label: &str, kind: ButtonKind) -> Response {
     const LIGHTER_OPACITY: f32 = 0.12;
     let response = ui.control(id, rect);
+    ui.describe(id, rect, PartKind::Button, label);
     let palette = style.palette;
     let strong = match kind {
         ButtonKind::Normal => None,
@@ -53,9 +55,38 @@ pub fn button(ui: &mut Ui, style: &Style, id: Id, rect: Rect, label: &str, kind:
     response
 }
 
+/// Returns what a button with a symbol does, for people who cannot see it.
+pub(super) fn symbol_name(symbol: &str) -> &str {
+    match symbol {
+        "edit-find-symbolic" => "Find",
+        "folder-new-symbolic" => "New Folder",
+        "go-down-symbolic" => "Down",
+        "go-next-symbolic" => "Forward",
+        "go-previous-symbolic" => "Back",
+        "go-up-symbolic" => "Up",
+        "open-menu-symbolic" => "Menu",
+        "tab-new-symbolic" => "New Tab",
+        "view-conceal-symbolic" => "Hide",
+        "view-grid-symbolic" => "Show as Icons",
+        "view-list-symbolic" => "Show as List",
+        "view-reveal-symbolic" => "Show",
+        "window-close-symbolic" => "Close",
+        "window-maximize-symbolic" => "Maximize",
+        "window-minimize-symbolic" => "Minimize",
+        "window-restore-symbolic" => "Restore",
+        _ => symbol.trim_end_matches("-symbolic"),
+    }
+}
+
 /// Draws a button that shows its background only under the pointer or while it is on.
 pub fn symbol_button(ui: &mut Ui, style: &Style, id: Id, rect: Rect, symbol: &str, is_on: bool) -> Response {
     let response = ui.control(id, rect);
+    let kind = if is_on {
+        PartKind::Toggle(true)
+    } else {
+        PartKind::Button
+    };
+    ui.describe(id, rect, kind, symbol_name(symbol));
     let at_rest = if is_on {
         style.palette.control
     } else {

@@ -2,6 +2,7 @@
 
 use rtk::{
     Align, Color, Rect,
+    reader::PartKind,
     window::{Id, Ui},
 };
 
@@ -36,6 +37,9 @@ pub fn tab_bar(
         let is_near = ui.pointer_in(tab).is_some();
         let on_close = ui.sense(Id::new(("tab-close", index)), close);
         let on_tab = ui.sense(Id::new(("tab", index)), tab);
+        ui.describe(Id::new(("tab", index)), tab, PartKind::Tab(index == selected), title);
+        let close_name = format!("Close {title}");
+        ui.describe(Id::new(("tab-close", index)), close, PartKind::Button, &close_name);
         let at_rest = if index == selected {
             style.palette.control
         } else {

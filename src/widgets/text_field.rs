@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use rtk::{
     Rect,
+    reader::{Caret, PartKind, ReadableText},
     window::{Copied, CursorIcon, DropKind, Id, KeyPress, Keysym, Modifiers, Request, TextEvent, Ui},
 };
 
@@ -229,6 +230,7 @@ impl TextField {
             result = done.or(result);
         }
         let response = ui.control(id, rect);
+        self.describe(ui, id, rect, hint);
         if response.is_hovered {
             ui.set_cursor(CursorIcon::Text);
         }
@@ -325,6 +327,21 @@ impl TextField {
             ui.text.draw(ui.canvas, hint, inside, hint_style);
         }
         result
+    }
+
+    fn describe(&self, ui: &mut Ui, id: Id, rect: Rect, hint: &str) {
+        let (shown, _) = self.shown();
+        let text = ReadableText {
+            lines: vec![shown],
+            caret: Caret::in_line(0, &self.text, self.caret),
+            anchor: Caret::in_line(0, &self.text, self.anchor),
+        };
+        let kind = if self.is_secret {
+            PartKind::SecretField(text)
+        } else {
+            PartKind::Field(text)
+        };
+        ui.describe(id, rect, kind, hint);
     }
 
     fn draw(

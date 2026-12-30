@@ -2,6 +2,7 @@
 
 use rtk::{
     Color, Point, Rect,
+    reader::PartKind,
     window::{Id, Keysym, Modifiers, Ui},
 };
 
@@ -21,6 +22,7 @@ pub fn switch(ui: &mut Ui, style: &Style, id: Id, area: Rect, is_on: bool) -> bo
     let y = area.center().y - SWITCH_HEIGHT / 2.0;
     let rect = Rect::new(area.right() - SWITCH_WIDTH, y, SWITCH_WIDTH, SWITCH_HEIGHT);
     let response = ui.control(id, rect);
+    ui.describe(id, rect, PartKind::Switch(is_on), "");
     let radius = SWITCH_HEIGHT / 2.0;
     let color = if is_on {
         style.palette.accent
@@ -38,9 +40,10 @@ pub fn switch(ui: &mut Ui, style: &Style, id: Id, area: Rect, is_on: bool) -> bo
 /// Draws a slider for a value from 0 to 1 and returns the value the user chose.
 pub fn slider(ui: &mut Ui, style: &Style, id: Id, area: Rect, value: f32) -> Option<f32> {
     let response = ui.control(id, area);
+    ui.describe(id, area, PartKind::Slider(value), "");
     let start = area.x + KNOB_RADIUS;
     let length = (area.width - KNOB_RADIUS * 2.0).max(1.0);
-    let mut chosen = None;
+    let mut chosen = ui.take_wanted_value(id);
     if let (true, Some(pointer)) = (response.is_held, ui.input.pointer) {
         chosen = Some((pointer.x - start) / length);
     }

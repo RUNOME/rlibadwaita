@@ -4,6 +4,7 @@ use std::borrow::Cow;
 
 use rtk::{
     Align, Color, Point, Rect, Size,
+    reader::PartKind,
     window::{Id, Keysym, Modifiers, Ui},
 };
 
@@ -116,6 +117,7 @@ impl<K: Copy> Menu<K> {
         let (_, at) = self.open?;
         let rect = self.place(ui, style, items, at);
         self.follow_keys(ui, items);
+        ui.describe(Id::new("menu"), rect, PartKind::Menu, "Menu");
         ui.canvas.fill_rounded(rect, RADIUS, style.palette.popover);
         ui.canvas
             .stroke_rounded(rect, RADIUS, 1.0, style.palette.popover_border);
@@ -180,8 +182,14 @@ impl<K: Copy> Menu<K> {
             ui.canvas.fill(line, style.palette.popover_border);
             return None;
         };
-        let response = ui.sense(Id::new(("menu-row", index)), row);
+        let id = Id::new(("menu-row", index));
+        let response = ui.sense(id, row);
         let is_selected = self.selected == Some(index);
+        let detail = if *is_enabled { shortcut } else { "Not available" };
+        ui.describe_more(id, row, PartKind::MenuItem, label, detail);
+        if is_selected {
+            ui.read(id);
+        }
         let faded = |color: Color| {
             if *is_enabled {
                 color

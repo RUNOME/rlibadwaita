@@ -2,6 +2,7 @@
 
 use rtk::{
     Align, Color, Point, Rect, Size,
+    reader::PartKind,
     window::{Id, Keysym, Modifiers, Ui},
 };
 
@@ -60,6 +61,7 @@ impl<A: Copy> Question<'_, A> {
         let body_height = ui.text.paragraph_height(self.body, body_style, text_width, MAX_LINES);
         let height = PADDING * 2.0 + TITLE_HEIGHT + body_height + GAP * 2.0 + BUTTON_HEIGHT;
         let rect = draw_dialog(ui, style, Size::new(width, height));
+        ui.describe_more(Id::new("question"), rect, PartKind::Dialog, self.title, self.body);
         let (title, rest) = rect.inset(PADDING).split_top(TITLE_HEIGHT);
         ui.text
             .draw(ui.canvas, self.title, title, style.title().align(Align::Center));

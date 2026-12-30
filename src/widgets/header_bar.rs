@@ -2,10 +2,14 @@
 
 use rtk::{
     Align, Point, Rect, Size,
+    reader::PartKind,
     window::{Id, Request, Response, Ui},
 };
 
-use super::{Style, button::symbol_button};
+use super::{
+    Style,
+    button::{symbol_button, symbol_name},
+};
 
 const HEIGHT: f32 = 47.0;
 const BUTTON_SIZE: f32 = 34.0;
@@ -59,7 +63,9 @@ impl HeaderBar {
             self.end -= WINDOW_BUTTON_WIDTH;
             let rect = self.centered(self.end, WINDOW_BUTTON_WIDTH);
             // These are no stops for the Tab key, because shortcuts of the desktop do the same.
-            let response = ui.sense(Id::new(("window-button", place)), rect);
+            let id = Id::new(("window-button", place));
+            let response = ui.sense(id, rect);
+            ui.describe(id, rect, PartKind::Button, symbol_name(symbol));
             let circle = Rect::centered_at(rect.center(), Size::new(CIRCLE_SIZE, CIRCLE_SIZE));
             let color = style.control_color(response, style.palette.control);
             ui.canvas.fill_rounded(circle, CIRCLE_SIZE / 2.0, color);
@@ -111,6 +117,8 @@ impl HeaderBar {
         let width = (self.bar.width - taken * 2.0).max(0.0);
         let area = Rect::new(self.bar.x + taken, self.bar.y, width, self.bar.height);
         let is_active = ui.window.is_active;
+        ui.describe_text(area, PartKind::Heading, title);
+        ui.describe_text(area, PartKind::Text, subtitle.unwrap_or_default());
         let fade = |mut text: rtk::TextStyle| {
             if !is_active {
                 text.color = text.color.with_opacity(INACTIVE_TITLE_OPACITY);
