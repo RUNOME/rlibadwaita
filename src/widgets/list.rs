@@ -1,9 +1,6 @@
 //! Rows of settings and other lists.
 
-use rtk::{
-    Rect,
-    window::{Id, Response, Ui},
-};
+use rtk::{Rect, window::Ui};
 
 use super::Style;
 
@@ -44,11 +41,10 @@ pub fn card(ui: &mut Ui, style: &Style, area: Rect, row_count: usize) -> (Vec<Re
     (rows, rest)
 }
 
-/// Draws one row and returns what happens to it with the space for a control at its end.
-pub fn list_row(ui: &mut Ui, style: &Style, id: Id, row: Rect, content: RowContent) -> (Response, Rect) {
+/// Draws one row and returns the space for a control at its end, which alone reacts to the user.
+pub fn list_row(ui: &mut Ui, style: &Style, row: Rect, content: RowContent) -> Rect {
     let mut inside = Rect::new(row.x + MARGIN, row.y, row.width - MARGIN * 2.0, row.height);
     let whole = inside;
-    let response = ui.sense(id, row);
     if let Some(symbol) = content.symbol {
         let (icon, rest) = inside.split_left(ICON_SIZE + MARGIN);
         let icon = Rect::new(icon.x, icon.y, ICON_SIZE, icon.height);
@@ -65,5 +61,5 @@ pub fn list_row(ui: &mut Ui, style: &Style, id: Id, row: Rect, content: RowConte
         ui.text.draw(ui.canvas, content.title, top, style.text());
         ui.text.draw(ui.canvas, content.subtitle, bottom, style.small());
     }
-    (response, whole)
+    whole
 }

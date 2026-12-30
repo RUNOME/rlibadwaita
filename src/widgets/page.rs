@@ -2,7 +2,7 @@
 
 use rtk::{
     Align, Rect, Size,
-    window::{Id, Response, Ui},
+    window::{Id, Ui},
 };
 
 use super::{
@@ -110,10 +110,10 @@ impl<'a, 'b> Page<'a, 'b> {
             .draw_paragraph(self.ui.canvas, text, place, text_style, NOTE_LINES);
     }
 
-    /// Draws the next row of the group and returns what happens to it with its inside.
-    pub fn row(&mut self, id: Id, content: RowContent) -> (Response, Rect) {
+    /// Draws the next row of the group and returns its inside.
+    pub fn row(&mut self, content: RowContent) -> Rect {
         let row = self.rows.next().unwrap_or_default();
-        list_row(self.ui, self.style, id, row, content)
+        list_row(self.ui, self.style, row, content)
     }
 
     /// Draws a row with a switch and returns whether the user flipped it.
@@ -123,14 +123,14 @@ impl<'a, 'b> Page<'a, 'b> {
         let switch_id = self.id("switch", content.title);
         let is_flipped = switch(self.ui, self.style, switch_id, inside, is_on);
         let row_id = self.id("row", content.title);
-        let (response, _) = list_row(self.ui, self.style, row_id, row, content);
+        let response = self.ui.sense(row_id, row);
+        list_row(self.ui, self.style, row, content);
         is_flipped || response.is_clicked
     }
 
     /// Draws a row with a slider and returns the value the user chose from 0 to 1.
     pub fn slider(&mut self, content: RowContent, value: f32) -> Option<f32> {
-        let row_id = self.id("row", content.title);
-        let (_, inside) = self.row(row_id, content);
+        let inside = self.row(content);
         let width = SLIDER_WIDTH.min(inside.width * VALUE_SHARE);
         let place = Rect::new(inside.right() - width, inside.y, width, inside.height);
         let slider_id = self.id("slider", content.title);
@@ -139,8 +139,7 @@ impl<'a, 'b> Page<'a, 'b> {
 
     /// Draws a row with a field for text and returns what the user did in it.
     pub fn field(&mut self, content: RowContent, field: &mut TextField, hint: &str) -> Option<FieldEvent> {
-        let row_id = self.id("row", content.title);
-        let (_, inside) = self.row(row_id, content);
+        let inside = self.row(content);
         let width = inside.width * VALUE_SHARE;
         let top = inside.center().y - BUTTON_HEIGHT / 2.0;
         let place = Rect::new(inside.right() - width, top, width, BUTTON_HEIGHT);
@@ -150,8 +149,7 @@ impl<'a, 'b> Page<'a, 'b> {
 
     /// Draws a row with a text at its end.
     pub fn value(&mut self, content: RowContent, value: &str) {
-        let row_id = self.id("row", content.title);
-        let (_, inside) = self.row(row_id, content);
+        let inside = self.row(content);
         self.end_text(inside, value);
     }
 
@@ -173,8 +171,7 @@ impl<'a, 'b> Page<'a, 'b> {
         let color = self.style.control_color(control, rtk::Color::TRANSPARENT);
         self.ui.canvas.fill_rounded(row, GAP, color);
         self.style.focus_ring(self.ui, control, row, GAP);
-        let row_id = self.id("row", content.title);
-        let (_, inside) = list_row(self.ui, self.style, row_id, row, content);
+        let inside = list_row(self.ui, self.style, row, content);
         let arrow = Rect::new(inside.right() - MARK_SIZE, inside.y, MARK_SIZE, inside.height);
         self.style
             .symbol(self.ui, "go-next-symbolic", arrow, self.style.palette.dim_text);
@@ -191,8 +188,7 @@ impl<'a, 'b> Page<'a, 'b> {
         let color = self.style.control_color(control, rtk::Color::TRANSPARENT);
         self.ui.canvas.fill_rounded(row, GAP, color);
         self.style.focus_ring(self.ui, control, row, GAP);
-        let row_id = self.id("row", content.title);
-        let (_, inside) = list_row(self.ui, self.style, row_id, row, content);
+        let inside = list_row(self.ui, self.style, row, content);
         if is_chosen {
             let mark = Rect::new(inside.right() - MARK_SIZE, inside.y, MARK_SIZE, inside.height);
             self.style
@@ -217,7 +213,7 @@ impl<'a, 'b> Page<'a, 'b> {
             }
         }
         let text = Rect::new(row.x, row.y, end - row.x, row.height);
-        list_row(self.ui, self.style, Id::new(("row", name)), text, content);
+        list_row(self.ui, self.style, text, content);
         used
     }
 }

@@ -89,7 +89,7 @@ impl Gallery {
                 if switch(ui, style, id, end, switches[index]) {
                     switches[index] = !switches[index];
                 }
-                list_row(ui, style, Id::new(("row", index)), row, content);
+                list_row(ui, style, row, content);
             }
         });
     }

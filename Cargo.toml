@@ -10,7 +10,7 @@ publish = false
 futures = { version = "0.3", optional = true }
 rtk = { path = "../rtk" }
 tracing = { version = "0.1", optional = true }
-zbus = { version = "6", optional = true }
+zbus = { version = "6.10", optional = true }
 
 [features]
 # Controls for the windows of programs, which the desktop itself does not need.
