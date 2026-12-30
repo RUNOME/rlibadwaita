@@ -148,7 +148,7 @@ impl App for Gallery {
 
 fn main() -> Result<(), WindowError> {
     let options = WindowOptions {
-        app_id: "org.rnome.Gallery",
+        app_id: "org.runome.Gallery",
         size: Size::new(640.0, 520.0),
         min_size: Size::new(360.0, 300.0),
     };

@@ -1,4 +1,4 @@
-//! The look and motion shared by RNOME programs.
+//! The look and motion shared by RUNOME programs.
 
 pub mod animation;
 pub mod palette;

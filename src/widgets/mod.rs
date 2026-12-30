@@ -1,4 +1,4 @@
-//! Controls for the windows of RNOME programs.
+//! Controls for the windows of RUNOME programs.
 
 mod button;
 mod file_picker;

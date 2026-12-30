@@ -296,7 +296,7 @@ mod tests {
 
     #[test]
     fn folders_come_first_and_hidden_files_are_left_out() {
-        let folder = env::temp_dir().join(format!("rnome-picker-{}", std::process::id()));
+        let folder = env::temp_dir().join(format!("runome-picker-{}", std::process::id()));
         fs::create_dir_all(folder.join("sub")).expect("the folder is writable");
         for name in ["b.txt", "A.txt", ".hidden"] {
             fs::write(folder.join(name), "").expect("the folder is writable");
