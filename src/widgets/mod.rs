@@ -3,6 +3,7 @@
 mod button;
 mod chooser;
 mod color_picker;
+mod dragged_text;
 mod file_picker;
 mod find_field;
 mod header_bar;
@@ -20,6 +21,7 @@ mod toggle;
 pub use button::{ButtonKind, button, symbol_button};
 pub use chooser::{Chooser, ChooserEvent};
 pub use color_picker::{ColorEvent, ColorPicker};
+pub use dragged_text::dragged_text;
 pub use file_picker::{FilePicker, PickerEvent, PickerKind};
 pub use find_field::{FindEvent, FindField};
 pub use header_bar::HeaderBar;

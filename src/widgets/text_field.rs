@@ -7,7 +7,7 @@ use rtk::{
     window::{Copied, CursorIcon, DropKind, Id, KeyPress, Keysym, Modifiers, Request, TextEvent, Ui},
 };
 
-use super::Style;
+use super::{Style, dragged_text};
 
 const RADIUS: f32 = 9.0;
 const PADDING: f32 = 10.0;
@@ -40,6 +40,18 @@ pub struct TextField {
     hidden: f32,
     /// Whether dots stand for the letters.
     is_secret: bool,
+    grip: Grip,
+}
+
+/// What the user does with the selected text under the pointer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Grip {
+    #[default]
+    None,
+    /// The button is down and may be released without a move.
+    Held,
+    /// The text left with the pointer and moves if it is dropped in the same field.
+    Dragged,
 }
 
 impl TextField {
@@ -110,6 +122,23 @@ impl TextField {
         if !keeps_selection {
             self.anchor = caret;
         }
+    }
+
+    /// Moves the selected text to a byte of the text and keeps it selected.
+    fn move_selection(&mut self, place: usize) {
+        let selection = self.selection();
+        if (selection.start..=selection.end).contains(&place) {
+            return;
+        }
+        let moved = self.text[selection.clone()].to_owned();
+        let start = if place > selection.end {
+            place - moved.len()
+        } else {
+            place
+        };
+        self.text.replace_range(selection, "");
+        self.text.insert_str(start, &moved);
+        self.select(start, start + moved.len());
     }
 
     /// Returns the start of the letter or word before a byte.
@@ -217,10 +246,31 @@ impl TextField {
             stop.map_or(0, |(byte, _)| *byte)
         };
         match (response.pressed, ui.input.pointer) {
-            (Some((_, clicks)), _) if clicks > 1 => self.select(0, self.text.len()),
+            (Some((_, clicks)), _) if clicks > 1 => {
+                self.grip = Grip::None;
+                self.select(0, self.text.len());
+            }
             (Some((at, _)), _) => {
                 let caret = nearest(at.x);
-                self.move_to(caret, false);
+                let is_on_selection = self.copyable_text().is_some() && self.selection().contains(&caret);
+                self.grip = if is_on_selection { Grip::Held } else { Grip::None };
+                if !is_on_selection {
+                    self.move_to(caret, false);
+                }
+            }
+            (None, _) if self.grip == Grip::Held && response.is_dragged => {
+                self.grip = Grip::Dragged;
+                if let Some(text) = self.copyable_text() {
+                    let dragged = dragged_text(ui, style, text);
+                    ui.request(Request::Drag(dragged));
+                }
+            }
+            (None, Some(pointer)) if self.grip == Grip::Held => {
+                if response.is_released {
+                    self.grip = Grip::None;
+                    let caret = nearest(pointer.x);
+                    self.move_to(caret, false);
+                }
             }
             (None, Some(pointer)) if response.is_held && !response.is_double_clicked => {
                 let caret = nearest(pointer.x);
@@ -237,8 +287,14 @@ impl TextField {
         let drop = ui.drop_area(rect, &[DropKind::Text]);
         if let (Some(at), Some(Copied::Text(text))) = (drop.at, drop.dropped) {
             let caret = nearest(at.x);
-            self.move_to(caret, false);
-            self.insert(&text);
+            let is_own = self.grip == Grip::Dragged && self.copyable_text().as_ref() == Some(&text);
+            if is_own && !ui.input.modifiers.is_ctrl {
+                self.move_selection(caret);
+            } else {
+                self.move_to(caret, false);
+                self.insert(&text);
+            }
+            self.grip = Grip::None;
             ui.focus(id);
             ui.refresh();
             return Some(FieldEvent::Changed);
@@ -346,6 +402,18 @@ mod tests {
         assert_eq!((field.text(), field.caret), ("new", 3));
         field.insert("er\nname");
         assert_eq!(field.text(), "newer name");
+    }
+
+    #[test]
+    fn dragged_text_moves_to_both_sides() {
+        let mut field = TextField::new("one two");
+        field.select(0, 4);
+        field.move_selection(7);
+        assert_eq!((field.text(), field.selection()), ("twoone ", 3..7));
+        field.move_selection(0);
+        assert_eq!((field.text(), field.selection()), ("one two", 0..4));
+        field.move_selection(2);
+        assert_eq!(field.text(), "one two");
     }
 
     #[test]
