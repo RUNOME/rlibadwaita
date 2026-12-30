@@ -1,6 +1,17 @@
 //! Values that move over time.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::{Duration, Instant},
+};
+
+/// Whether values arrive at once, which some people need.
+static IS_STILL: AtomicBool = AtomicBool::new(false);
+
+/// Makes everything in this program change at once instead of moving.
+pub fn set_reduced_motion(is_wanted: bool) {
+    IS_STILL.store(is_wanted, Ordering::Relaxed);
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Easing {
@@ -51,6 +62,10 @@ impl Animation {
     /// Heads for a new value from wherever it is now.
     pub fn animate_to(&mut self, target: f32, now: Instant) {
         if self.to == target {
+            return;
+        }
+        if IS_STILL.load(Ordering::Relaxed) {
+            self.jump_to(target);
             return;
         }
         self.from = self.value(now);
