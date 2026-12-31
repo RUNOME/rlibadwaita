@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use rtk::{
-    Rect,
+    Align, Rect,
     reader::{Caret, PartKind, ReadableText},
     window::{Copied, CursorIcon, DropKind, Id, KeyPress, Keysym, Modifiers, Request, TextEvent, Ui},
 };
@@ -30,6 +30,15 @@ pub enum FieldEvent {
     Submitted,
     /// The user pressed Escape.
     Dismissed,
+}
+
+/// What a field shows beside its text.
+#[derive(Clone, Copy, Debug)]
+pub struct FieldEnds<'a> {
+    pub symbol: &'a str,
+    pub note: &'a str,
+    /// Stands in for the text while there is none.
+    pub hint: &'a str,
 }
 
 #[derive(Debug, Default)]
@@ -249,6 +258,39 @@ impl TextField {
             caret_inset: CARET_INSET,
         };
         self.show_in(ui, style, id, outline, hint)
+    }
+
+    /// Draws the field with a symbol before its text and a short note after it.
+    pub fn show_with_ends(
+        &mut self,
+        ui: &mut Ui,
+        style: &Style,
+        id: Id,
+        rect: Rect,
+        ends: FieldEnds,
+    ) -> Option<FieldEvent> {
+        const SYMBOL_WIDTH: f32 = 34.0;
+        ui.canvas.fill_rounded(rect, RADIUS, style.palette.control);
+        let (symbol, rest) = rect.split_left(SYMBOL_WIDTH);
+        style.symbol(ui, ends.symbol, symbol, style.palette.text);
+        let note_style = style.small().align(Align::End);
+        let note_width = ui.text.measure(ends.note, note_style).width.ceil() + PADDING * 2.0;
+        let note = Rect::new(rect.right() - note_width, rect.y, note_width - PADDING, rect.height);
+        ui.text.draw(ui.canvas, ends.note, note, note_style);
+        ui.describe_text(note, PartKind::Text, ends.note);
+        let line = Rect::new(rest.x, rest.y, (note.x - rest.x).max(0.0), rest.height);
+        let outline = Outline {
+            whole: rect,
+            line,
+            has_box: false,
+            caret_inset: CARET_INSET,
+        };
+        let event = self.show_in(ui, style, id, outline, ends.hint);
+        if ui.has_focus(id) && ui.input.has_focus {
+            ui.canvas
+                .stroke_rounded(rect, RADIUS, FOCUS_WIDTH, style.palette.accent);
+        }
+        event
     }
 
     /// Draws only the text of the field, on a line inside of the area that reacts to the pointer.

@@ -8,7 +8,7 @@ use rtk::{
 
 use super::Style;
 
-const HEIGHT: f32 = 40.0;
+pub const TAB_BAR_HEIGHT: f32 = 40.0;
 const PADDING: f32 = 5.0;
 const CLOSE_WIDTH: f32 = 26.0;
 const RADIUS: f32 = 8.0;
@@ -27,12 +27,12 @@ pub fn tab_bar(
     titles: &[String],
     selected: usize,
 ) -> (Rect, Option<TabAction>) {
-    let (bar, rest) = area.split_top(HEIGHT);
+    let (bar, rest) = area.split_top(TAB_BAR_HEIGHT);
     let width = (bar.width - PADDING) / titles.len().max(1) as f32;
     let mut action = None;
     for (index, title) in titles.iter().enumerate() {
         let x = bar.x + PADDING + index as f32 * width;
-        let tab = Rect::new(x, bar.y + PADDING, width - PADDING, HEIGHT - PADDING * 2.0);
+        let tab = Rect::new(x, bar.y + PADDING, width - PADDING, TAB_BAR_HEIGHT - PADDING * 2.0);
         let close = Rect::new(tab.right() - CLOSE_WIDTH, tab.y, CLOSE_WIDTH, tab.height);
         let is_near = ui.pointer_in(tab).is_some();
         let on_close = ui.sense(Id::new(("tab-close", index)), close);

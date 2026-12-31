@@ -1,14 +1,14 @@
 //! Puts headings and rows of settings under each other.
 
 use rtk::{
-    Align, Color, Rect, Size,
+    Align, Color, Point, Rect, Size,
     reader::PartKind,
     window::{Id, Ui},
 };
 
 use super::{
     ButtonKind, FieldEvent, HEADING_HEIGHT, RowContent, Style, TextField, button, card, heading, list::CARD_RADIUS,
-    list_row, slider, switch, symbol_button,
+    list_row, radio_mark, slider, switch, symbol_button,
 };
 
 pub const PAGE_MARGIN: f32 = 24.0;
@@ -18,8 +18,6 @@ const MAX_HEIGHT: f32 = 100_000.0;
 const GAP: f32 = 12.0;
 /// Between a group and what follows.
 const GROUP_GAP: f32 = 24.0;
-/// Beside and below the rows of a dialog.
-const DIALOG_MARGIN: f32 = 14.0;
 const DIALOG_TOP: f32 = 12.0;
 const DIALOG_BOTTOM: f32 = 23.0;
 const SLIDER_WIDTH: f32 = 220.0;
@@ -45,6 +43,9 @@ pub struct Page<'a, 'b> {
     gap: f32,
     /// Whether the next field for text gets the keyboard.
     is_focus_wanted: bool,
+    /// Whether the chosen row has to be made visible.
+    reveals_choice: bool,
+    wanted_row: Option<Rect>,
     is_submitted: bool,
     is_dismissed: bool,
 }
@@ -73,16 +74,18 @@ impl<'a, 'b> Page<'a, 'b> {
             bottom: PAGE_MARGIN,
             gap: 0.0,
             is_focus_wanted: false,
+            reveals_choice: false,
+            wanted_row: None,
             is_submitted: false,
             is_dismissed: false,
         }
     }
 
     /// Starts below the title bar of a dialog.
-    pub(super) fn in_dialog(ui: &'a mut Ui<'b>, style: &'a Style, area: Rect) -> Self {
-        let width = area.width - DIALOG_MARGIN * 2.0;
+    pub(super) fn in_dialog(ui: &'a mut Ui<'b>, style: &'a Style, area: Rect, margin: f32) -> Self {
+        let width = area.width - margin * 2.0;
         let mut page = Self::new(ui, style, area);
-        page.rest = Rect::new(area.x + DIALOG_MARGIN, area.y + DIALOG_TOP, width, MAX_HEIGHT);
+        page.rest = Rect::new(area.x + margin, area.y + DIALOG_TOP, width, MAX_HEIGHT);
         page.bottom = DIALOG_BOTTOM;
         page
     }
@@ -90,6 +93,16 @@ impl<'a, 'b> Page<'a, 'b> {
     /// Gives the keyboard to the next field for text.
     pub fn focus_next(&mut self) {
         self.is_focus_wanted = true;
+    }
+
+    /// Scrolls to the chosen one of the next choices.
+    pub fn reveal_choice(&mut self) {
+        self.reveals_choice = true;
+    }
+
+    /// Returns the row that has to be visible.
+    pub(super) fn wanted_row(&self) -> Option<Rect> {
+        self.wanted_row
     }
 
     /// Returns whether the user pressed Enter in a field.
@@ -162,6 +175,25 @@ impl<'a, 'b> Page<'a, 'b> {
         let place = Rect::new(top.right() - BUTTON_SIZE, top.y, BUTTON_SIZE, BUTTON_SIZE);
         let button = self.id("add", title);
         symbol_button(self.ui, self.style, button, place, symbol, false).is_clicked
+    }
+
+    /// Starts a group of rows with a text below its heading.
+    pub fn explained_group(&mut self, title: &str, text: &str, row_count: usize) {
+        const TEXT_GAP: f32 = 12.0;
+        self.skip_gap(GROUP_GAP);
+        let heading_height = self.style.bold().size.ceil() + TEXT_GAP;
+        let place = self.take(heading_height);
+        self.ui.text.draw(self.ui.canvas, title, place, self.style.bold());
+        self.ui.describe_text(place, PartKind::Heading, title);
+        self.gap = 0.0;
+        let faded = rtk::TextStyle {
+            color: self.style.palette.dim_text,
+            ..self.style.text()
+        };
+        self.paragraph(text, faded);
+        self.gap = TEXT_GAP;
+        self.group("", row_count);
+        title.clone_into(&mut self.group_title);
     }
 
     /// Fills the only row of a group that has nothing yet.
@@ -291,6 +323,50 @@ impl<'a, 'b> Page<'a, 'b> {
         let more = symbol_button(self.ui, self.style, more_id, more, "emblem-system-symbolic", false);
         list_row(self.ui, self.style, inside, content);
         (is_flipped, more.is_clicked)
+    }
+
+    /// Draws a row that is a button as a whole, with symbols and a button for more, and returns whether each was used.
+    pub fn button_with_more(
+        &mut self,
+        name: &str,
+        content: RowContent,
+        symbols: &[&str],
+        has_more: bool,
+    ) -> (bool, bool) {
+        const MORE_SIZE: f32 = 34.0;
+        let row = self.rows.next().unwrap_or_default();
+        let more_center = Point::new(row.right() - GAP - MORE_SIZE / 2.0, row.center().y);
+        let more_place = Rect::centered_at(more_center, Size::new(MORE_SIZE, MORE_SIZE));
+        let more_id = self.id("more", name);
+        let more = has_more.then(|| self.ui.control(more_id, more_place));
+        let id = self.id("button-row", name);
+        let control = self.ui.control(id, row);
+        self.ui
+            .describe_more(id, row, PartKind::Button, content.title, content.subtitle);
+        let color = self.style.control_color(control, Color::TRANSPARENT);
+        self.ui.canvas.fill_rounded(row, CARD_RADIUS, color);
+        self.style.focus_ring(self.ui, control, row, CARD_RADIUS);
+        // The symbols of all rows stand below each other, whether there is a button after them or not.
+        let mut end = more_center.x - MORE_SIZE / 2.0 - GAP / 2.0;
+        for symbol in symbols.iter().rev() {
+            let place = Rect::new(end - MARK_SIZE, row.y, MARK_SIZE, row.height);
+            self.style.symbol(self.ui, symbol, place, self.style.palette.text);
+            end = place.x - GAP;
+        }
+        let inside = Rect::new(row.x, row.y, end - row.x, row.height);
+        list_row(self.ui, self.style, inside, content);
+        let Some(more) = more else {
+            return (control.is_clicked, false);
+        };
+        let label = format!("{} Options", content.title);
+        self.ui.describe(more_id, more_place, PartKind::Button, &label);
+        let color = self.style.control_color(more, Color::TRANSPARENT);
+        self.ui.canvas.fill_rounded(more_place, CARD_RADIUS, color);
+        self.style.focus_ring(self.ui, more, more_place, CARD_RADIUS);
+        let symbol = Rect::centered_at(more_center, Size::new(MARK_SIZE, MARK_SIZE));
+        let ink = self.style.palette.text;
+        self.style.symbol(self.ui, "emblem-system-symbolic", symbol, ink);
+        (control.is_clicked, more.is_clicked)
     }
 
     /// Draws a row that is a button as a whole, in the color of a warning if it deletes something.
@@ -468,6 +544,9 @@ impl<'a, 'b> Page<'a, 'b> {
     /// Draws a row that is one of several choices and returns whether it was picked.
     pub fn option(&mut self, content: RowContent, is_chosen: bool) -> bool {
         let row = self.rows.next().unwrap_or_default();
+        if is_chosen && self.reveals_choice {
+            self.wanted_row = Some(row);
+        }
         let option_id = self.id("option", content.title);
         let control = self.ui.control(option_id, row);
         let kind = PartKind::Choice(is_chosen);
@@ -483,6 +562,80 @@ impl<'a, 'b> Page<'a, 'b> {
                 .symbol(self.ui, "object-select-symbolic", mark, self.style.palette.text);
         }
         control.is_clicked && !is_chosen
+    }
+
+    /// Draws a row with a circle at its start that is one of several choices, and returns whether it was picked.
+    pub fn radio(&mut self, content: RowContent, is_chosen: bool) -> bool {
+        const CIRCLE_PLACE: f32 = 38.0;
+        const CIRCLE_CENTER: f32 = 27.0;
+        let row = self.rows.next().unwrap_or_default();
+        let id = self.id("radio", content.title);
+        let control = self.ui.control(id, row);
+        self.ui
+            .describe_more(id, row, PartKind::Choice(is_chosen), content.title, content.subtitle);
+        let color = self.style.control_color(control, Color::TRANSPARENT);
+        self.ui.canvas.fill_rounded(row, CARD_RADIUS, color);
+        self.style.focus_ring(self.ui, control, row, CARD_RADIUS);
+        let (circle, rest) = row.split_left(CIRCLE_PLACE);
+        list_row(self.ui, self.style, rest, content);
+        let center = rtk::Point::new(circle.x + CIRCLE_CENTER, row.center().y);
+        radio_mark(self.ui, self.style, center, is_chosen);
+        control.is_clicked && !is_chosen
+    }
+
+    /// Draws a row with a few choices next to each other and returns the one that was picked.
+    pub fn toggles(&mut self, content: RowContent, names: &[&str], chosen: usize) -> Option<usize> {
+        const PADDING: f32 = 12.0;
+        const RADIUS: f32 = 9.0;
+        const EDGE: f32 = 2.0;
+        let inside = self.control_row(content);
+        let widths: Vec<f32> = names
+            .iter()
+            .map(|name| self.ui.text.measure(name, self.style.bold()).width.ceil() + PADDING * 2.0)
+            .collect();
+        let whole_width = widths.iter().sum::<f32>() + EDGE * 2.0;
+        let top = inside.center().y - BUTTON_HEIGHT / 2.0;
+        let whole = Rect::new(inside.right() - whole_width, top, whole_width, BUTTON_HEIGHT);
+        let palette = &self.style.palette;
+        self.ui.canvas.fill_rounded(whole, RADIUS, palette.control);
+        let mut x = whole.x + EDGE;
+        let mut picked = None;
+        for (index, (name, width)) in names.iter().zip(widths).enumerate() {
+            let place = Rect::new(x, whole.y + EDGE, width, whole.height - EDGE * 2.0);
+            x += width;
+            let id = self.id("toggle", name);
+            let control = self.ui.control(id, place);
+            self.ui
+                .describe_more(id, place, PartKind::Choice(index == chosen), name, content.title);
+            let at_rest = if index == chosen {
+                palette.control_hover
+            } else {
+                Color::TRANSPARENT
+            };
+            let color = self.style.control_color(control, at_rest);
+            self.ui.canvas.fill_rounded(place, RADIUS - EDGE, color);
+            self.style.focus_ring(self.ui, control, place, RADIUS - EDGE);
+            let text = self.style.bold().align(Align::Center);
+            self.ui.text.draw(self.ui.canvas, name, place, text);
+            if control.is_clicked && index != chosen {
+                picked = Some(index);
+            }
+        }
+        picked
+    }
+
+    /// Draws a row that tells something, with its name above it.
+    pub fn property(&mut self, name: &str, value: &str) {
+        const EDGE: f32 = 7.0;
+        const NAME_HEIGHT: f32 = 18.0;
+        const VALUE_HEIGHT: f32 = 22.0;
+        let row = self.rows.next().unwrap_or_default();
+        let inside = Rect::new(row.x + GAP, row.y + EDGE, row.width - GAP * 2.0, row.height - EDGE);
+        let (top, rest) = inside.split_top(NAME_HEIGHT);
+        let (bottom, _) = rest.split_top(VALUE_HEIGHT);
+        self.ui.text.draw(self.ui.canvas, name, top, self.style.small());
+        self.ui.text.draw(self.ui.canvas, value, bottom, self.style.text());
+        self.ui.describe_text(row, PartKind::Text, &format!("{name}, {value}"));
     }
 
     /// Draws a row with buttons at its end and returns which one was used.

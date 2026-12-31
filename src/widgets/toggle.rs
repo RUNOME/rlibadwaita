@@ -1,7 +1,7 @@
 //! Switches and sliders.
 
 use rtk::{
-    Color, Point, Rect,
+    Color, Point, Rect, Size,
     reader::PartKind,
     window::{Id, Keysym, Modifiers, Ui},
 };
@@ -70,4 +70,35 @@ pub fn slider(ui: &mut Ui, style: &Style, id: Id, area: Rect, value: f32) -> Opt
     ui.canvas.fill_circle(knob, KNOB_RADIUS, Color::WHITE);
     style.focus_ring(ui, response, area, KNOB_RADIUS);
     chosen.filter(|chosen| *chosen != value)
+}
+
+/// Draws the box of something that is on or off.
+pub fn check_mark(ui: &mut Ui, style: &Style, center: Point, is_on: bool) {
+    const SIZE: f32 = 20.0;
+    const RADIUS: f32 = 6.0;
+    const BORDER_WIDTH: f32 = 2.0;
+    let place = Rect::centered_at(center, Size::new(SIZE, SIZE));
+    if is_on {
+        ui.canvas.fill_rounded(place, RADIUS, style.palette.accent);
+        style.symbol(ui, "object-select-symbolic", place, style.palette.accent_text);
+    } else {
+        ui.canvas
+            .stroke_rounded(place, RADIUS, BORDER_WIDTH, style.palette.control_hover);
+    }
+}
+
+/// Draws the circle of one of several choices.
+pub fn radio_mark(ui: &mut Ui, style: &Style, center: Point, is_chosen: bool) {
+    const RADIUS: f32 = 10.0;
+    const RING_WIDTH: f32 = 2.0;
+    const DOT_RADIUS: f32 = 4.0;
+    let palette = &style.palette;
+    if is_chosen {
+        ui.canvas.fill_circle(center, RADIUS, palette.accent);
+        ui.canvas.fill_circle(center, DOT_RADIUS, palette.accent_text);
+    } else {
+        let ring = Rect::centered_at(center, Size::new(RADIUS * 2.0, RADIUS * 2.0));
+        ui.canvas
+            .stroke_rounded(ring, RADIUS, RING_WIDTH, palette.control_hover);
+    }
 }

@@ -15,7 +15,8 @@ use zbus::{Connection, OwnedVariant};
 
 use crate::{Accent, ColorScheme, Palette};
 
-pub const TEXT_SIZE: f32 = 14.0;
+/// The size GNOME programs use, which are 11 points.
+pub const TEXT_SIZE: f32 = 14.67;
 pub const SMALL_TEXT_SIZE: f32 = 12.0;
 pub const TITLE_SIZE: f32 = 20.0;
 const SYMBOL_SIZE: f32 = 16.0;
@@ -82,6 +83,12 @@ impl Style {
             ui.canvas
                 .draw_picture(&picture, Rect::new(at.x, at.y, rect.width, rect.height));
         }
+    }
+
+    /// Darkens the window behind something that has to be answered first.
+    pub fn shade(ui: &mut Ui) {
+        const OPACITY: f32 = 0.5;
+        ui.canvas.fill(ui.area, Color::BLACK.with_opacity(OPACITY));
     }
 
     /// Draws a soft shadow around something that lies over the window.

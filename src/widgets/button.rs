@@ -9,6 +9,9 @@ use rtk::{
 use super::Style;
 
 const RADIUS: f32 = 9.0;
+/// How much of the warning color lies behind the text of a button that deletes something.
+const WARNING_OPACITY: f32 = 0.15;
+const WARNING_HOVER_OPACITY: f32 = 0.25;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonKind {
@@ -26,21 +29,26 @@ pub fn button(ui: &mut Ui, style: &Style, id: Id, rect: Rect, label: &str, kind:
     let response = ui.control(id, rect);
     ui.describe(id, rect, PartKind::Button, label);
     let palette = style.palette;
-    let strong = match kind {
-        ButtonKind::Normal => None,
-        ButtonKind::Suggested => Some(palette.accent),
-        ButtonKind::Destructive => Some(palette.destructive),
-    };
-    let text = match strong {
-        Some(color) => {
-            ui.canvas.fill_rounded(rect, RADIUS, color);
+    let text = match kind {
+        ButtonKind::Suggested => {
+            ui.canvas.fill_rounded(rect, RADIUS, palette.accent);
             if response.is_hovered {
                 let light = Color::WHITE.with_opacity(LIGHTER_OPACITY);
                 ui.canvas.fill_rounded(rect, RADIUS, light);
             }
             Color::WHITE
         }
-        None => {
+        ButtonKind::Destructive => {
+            let opacity = if response.is_hovered || response.is_held {
+                WARNING_HOVER_OPACITY
+            } else {
+                WARNING_OPACITY
+            };
+            let color = palette.error_text.with_opacity(opacity);
+            ui.canvas.fill_rounded(rect, RADIUS, color);
+            palette.error_text
+        }
+        ButtonKind::Normal => {
             let color = style.control_color(response, palette.control);
             ui.canvas.fill_rounded(rect, RADIUS, color);
             palette.text
@@ -62,7 +70,10 @@ pub fn disabled_button(ui: &mut Ui, style: &Style, id: Id, rect: Rect, label: &s
     let (color, text) = match kind {
         ButtonKind::Normal => (style.palette.control, style.palette.text),
         ButtonKind::Suggested => (style.palette.accent.with_opacity(FADED_OPACITY), Color::WHITE),
-        ButtonKind::Destructive => (style.palette.destructive.with_opacity(FADED_OPACITY), Color::WHITE),
+        ButtonKind::Destructive => (
+            style.palette.error_text.with_opacity(WARNING_OPACITY * FADED_OPACITY),
+            style.palette.error_text,
+        ),
     };
     ui.canvas.fill_rounded(rect, RADIUS, color);
     let label_style = rtk::TextStyle {
@@ -83,6 +94,12 @@ pub(super) fn symbol_name(symbol: &str) -> &str {
         "go-previous-symbolic" => "Back",
         "go-up-symbolic" => "Up",
         "open-menu-symbolic" => "Menu",
+        "pan-down-symbolic" => "More",
+        "non-starred-symbolic" => "Star",
+        "starred-symbolic" => "Unstar",
+        "folder-open-symbolic" => "Open Folder",
+        "view-more-symbolic" => "Menu of the Folder",
+        "folder-saved-search-symbolic" => "Search in This Folder",
         "tab-new-symbolic" => "New Tab",
         "view-conceal-symbolic" => "Hide",
         "view-grid-symbolic" => "Show as Icons",
@@ -96,15 +113,15 @@ pub(super) fn symbol_name(symbol: &str) -> &str {
     }
 }
 
-/// Draws a button that shows its background only under the pointer or while it is on.
-pub fn symbol_button(ui: &mut Ui, style: &Style, id: Id, rect: Rect, symbol: &str, is_on: bool) -> Response {
+/// A button without a background of its own, on which the caller draws a symbol.
+pub fn flat_button(ui: &mut Ui, style: &Style, id: Id, rect: Rect, name: &str, is_on: bool) -> Response {
     let response = ui.control(id, rect);
     let kind = if is_on {
         PartKind::Toggle(true)
     } else {
         PartKind::Button
     };
-    ui.describe(id, rect, kind, symbol_name(symbol));
+    ui.describe(id, rect, kind, name);
     let at_rest = if is_on {
         style.palette.control
     } else {
@@ -112,7 +129,13 @@ pub fn symbol_button(ui: &mut Ui, style: &Style, id: Id, rect: Rect, symbol: &st
     };
     let color = style.control_color(response, at_rest);
     ui.canvas.fill_rounded(rect, RADIUS, color);
-    style.symbol(ui, symbol, rect, style.palette.text);
     style.focus_ring(ui, response, rect, RADIUS);
+    response
+}
+
+/// Draws a button that shows its background only under the pointer or while it is on.
+pub fn symbol_button(ui: &mut Ui, style: &Style, id: Id, rect: Rect, symbol: &str, is_on: bool) -> Response {
+    let response = flat_button(ui, style, id, rect, symbol_name(symbol), is_on);
+    style.symbol(ui, symbol, rect, style.palette.text);
     response
 }
