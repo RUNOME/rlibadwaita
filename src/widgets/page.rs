@@ -3,7 +3,7 @@
 use rtk::{
     Align, Color, Point, Rect, Size,
     reader::PartKind,
-    window::{Id, Ui},
+    window::{CursorIcon, Id, Ui},
 };
 
 use super::{
@@ -27,6 +27,8 @@ const NOTE_LINES: usize = 4;
 const MESSAGE_SYMBOL_SIZE: f32 = 96.0;
 /// Share of a row that its value may take.
 const VALUE_SHARE: f32 = 0.55;
+/// The place of what moves a row to another place.
+const HANDLE_WIDTH: f32 = 34.0;
 
 pub struct Page<'a, 'b> {
     pub ui: &'a mut Ui<'b>,
@@ -48,6 +50,17 @@ pub struct Page<'a, 'b> {
     wanted_row: Option<Rect>,
     is_submitted: bool,
     is_dismissed: bool,
+}
+
+/// What happened to a row that can be moved.
+#[derive(Clone, Copy, Debug)]
+pub struct MovableRow {
+    pub place: Rect,
+    pub is_flipped: bool,
+    /// Whether the pointer holds the row to move it.
+    pub is_held: bool,
+    /// Whether the user wants the menu with the ways to move it.
+    pub is_more_wanted: bool,
 }
 
 /// A button at the end of a row.
@@ -323,6 +336,50 @@ impl<'a, 'b> Page<'a, 'b> {
         let more = symbol_button(self.ui, self.style, more_id, more, "emblem-system-symbolic", false);
         list_row(self.ui, self.style, inside, content);
         (is_flipped, more.is_clicked)
+    }
+
+    /// Draws a row that stays where it is among those that can be moved.
+    pub fn unmovable_row(&mut self, content: RowContent) {
+        let place = self.rows.next().unwrap_or_default();
+        self.describe_row(place, content, "");
+        let (_, rest) = place.split_left(HANDLE_WIDTH - GAP);
+        list_row(self.ui, self.style, rest, content);
+    }
+
+    /// Draws a row with a switch that goes to another place by its handle or from a menu.
+    pub fn movable_switch(&mut self, content: RowContent, is_on: bool) -> MovableRow {
+        const MORE_SIZE: f32 = 34.0;
+        const SYMBOL_BUTTON_GAP: f32 = 6.0;
+        let place = self.rows.next().unwrap_or_default();
+        let (handle, rest) = place.split_left(HANDLE_WIDTH);
+        let handle_id = self.id("handle", content.title);
+        let is_held = self.ui.sense(handle_id, handle).is_held;
+        if is_held || self.ui.input.pointer.is_some_and(|at| handle.contains(at)) {
+            let cursor = if is_held {
+                CursorIcon::Grabbing
+            } else {
+                CursorIcon::Grab
+            };
+            self.ui.set_cursor(cursor);
+        }
+        let ink = self.style.palette.dim_text;
+        self.style.symbol(self.ui, "list-drag-handle-symbolic", handle, ink);
+        let more_center = Point::new(rest.right() - SYMBOL_BUTTON_GAP - MORE_SIZE / 2.0, rest.center().y);
+        let more = Rect::centered_at(more_center, Size::new(MORE_SIZE, MORE_SIZE));
+        let more_id = self.id("more", content.title);
+        self.ui.name_next(&format!("Move {}", content.title));
+        let more_button = symbol_button(self.ui, self.style, more_id, more, "view-more-symbolic", false);
+        let inside = Rect::new(rest.x - GAP, rest.y, more.x - rest.x + GAP / 2.0, rest.height);
+        let switch_id = self.id("switch", content.title);
+        self.ui.name_next(content.title);
+        let is_flipped = switch(self.ui, self.style, switch_id, inside, is_on);
+        list_row(self.ui, self.style, inside, content);
+        MovableRow {
+            place,
+            is_flipped,
+            is_held,
+            is_more_wanted: more_button.is_clicked,
+        }
     }
 
     /// Draws a row that is a button as a whole, with symbols and a button for more, and returns whether each was used.

@@ -31,7 +31,7 @@ pub use find_field::{FindEvent, FindField};
 pub use header_bar::HeaderBar;
 pub use list::{HEADING_HEIGHT, ROW_HEIGHT, RowContent, card, heading, list_row};
 pub use menu::{Mark, Menu, MenuItem, popover};
-pub use page::{PAGE_MARGIN, Page, RowButton};
+pub use page::{MovableRow, PAGE_MARGIN, Page, RowButton};
 pub use question::{Answer, Item, Question};
 pub use scroll_area::ScrollArea;
 pub use shortcut_sheet::{ShortcutGroup, ShortcutSheet};
