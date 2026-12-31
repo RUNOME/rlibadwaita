@@ -41,8 +41,8 @@ pub(super) fn draw_dialog(ui: &mut Ui, style: &Style, wanted: Size) -> Rect {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Answer<A> {
-    pub label: &'static str,
+pub struct Answer<'a, A> {
+    pub label: &'a str,
     pub kind: ButtonKind,
     pub action: A,
 }
@@ -83,7 +83,7 @@ fn show_item(ui: &mut Ui, style: &Style, index: usize, item: &mut Item, row: Rec
 pub struct Question<'a, A> {
     pub title: &'a str,
     pub body: &'a str,
-    pub answers: &'a [Answer<A>],
+    pub answers: &'a [Answer<'a, A>],
 }
 
 impl<A: Copy> Question<'_, A> {

@@ -333,12 +333,25 @@ impl<'a, 'b> Page<'a, 'b> {
         symbols: &[&str],
         has_more: bool,
     ) -> (bool, bool) {
+        let label = format!("{} Options", content.title);
+        let more = has_more.then_some(("emblem-system-symbolic", label.as_str()));
+        self.button_with_end(name, content, symbols, more)
+    }
+
+    /// Draws a row that is a button as a whole, with symbols and another button that has a symbol and a name.
+    pub fn button_with_end(
+        &mut self,
+        name: &str,
+        content: RowContent,
+        symbols: &[&str],
+        end_button: Option<(&str, &str)>,
+    ) -> (bool, bool) {
         const MORE_SIZE: f32 = 34.0;
         let row = self.rows.next().unwrap_or_default();
         let more_center = Point::new(row.right() - GAP - MORE_SIZE / 2.0, row.center().y);
         let more_place = Rect::centered_at(more_center, Size::new(MORE_SIZE, MORE_SIZE));
         let more_id = self.id("more", name);
-        let more = has_more.then(|| self.ui.control(more_id, more_place));
+        let more = end_button.map(|end_button| (self.ui.control(more_id, more_place), end_button));
         let id = self.id("button-row", name);
         let control = self.ui.control(id, row);
         self.ui
@@ -355,17 +368,16 @@ impl<'a, 'b> Page<'a, 'b> {
         }
         let inside = Rect::new(row.x, row.y, end - row.x, row.height);
         list_row(self.ui, self.style, inside, content);
-        let Some(more) = more else {
+        let Some((more, (more_symbol, label))) = more else {
             return (control.is_clicked, false);
         };
-        let label = format!("{} Options", content.title);
-        self.ui.describe(more_id, more_place, PartKind::Button, &label);
+        self.ui.describe(more_id, more_place, PartKind::Button, label);
         let color = self.style.control_color(more, Color::TRANSPARENT);
         self.ui.canvas.fill_rounded(more_place, CARD_RADIUS, color);
         self.style.focus_ring(self.ui, more, more_place, CARD_RADIUS);
         let symbol = Rect::centered_at(more_center, Size::new(MARK_SIZE, MARK_SIZE));
         let ink = self.style.palette.text;
-        self.style.symbol(self.ui, "emblem-system-symbolic", symbol, ink);
+        self.style.symbol(self.ui, more_symbol, symbol, ink);
         (control.is_clicked, more.is_clicked)
     }
 

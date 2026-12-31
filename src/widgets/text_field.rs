@@ -270,22 +270,36 @@ impl TextField {
         ends: FieldEnds,
     ) -> Option<FieldEvent> {
         const SYMBOL_WIDTH: f32 = 34.0;
-        ui.canvas.fill_rounded(rect, RADIUS, style.palette.control);
         let (symbol, rest) = rect.split_left(SYMBOL_WIDTH);
-        style.symbol(ui, ends.symbol, symbol, style.palette.text);
         let note_style = style.small().align(Align::End);
         let note_width = ui.text.measure(ends.note, note_style).width.ceil() + PADDING * 2.0;
         let note = Rect::new(rect.right() - note_width, rect.y, note_width - PADDING, rect.height);
+        let line = Rect::new(rest.x, rest.y, (note.x - rest.x).max(0.0), rest.height);
+        let event = self.show_inside(ui, style, id, rect, line, ends.hint);
+        style.symbol(ui, ends.symbol, symbol, style.palette.text);
         ui.text.draw(ui.canvas, ends.note, note, note_style);
         ui.describe_text(note, PartKind::Text, ends.note);
-        let line = Rect::new(rest.x, rest.y, (note.x - rest.x).max(0.0), rest.height);
+        event
+    }
+
+    /// Draws the field with its text on a line inside of it, which leaves room for other parts.
+    pub fn show_inside(
+        &mut self,
+        ui: &mut Ui,
+        style: &Style,
+        id: Id,
+        rect: Rect,
+        line: Rect,
+        hint: &str,
+    ) -> Option<FieldEvent> {
+        ui.canvas.fill_rounded(rect, RADIUS, style.palette.control);
         let outline = Outline {
             whole: rect,
             line,
             has_box: false,
             caret_inset: CARET_INSET,
         };
-        let event = self.show_in(ui, style, id, outline, ends.hint);
+        let event = self.show_in(ui, style, id, outline, hint);
         if ui.has_focus(id) && ui.input.has_focus {
             ui.canvas
                 .stroke_rounded(rect, RADIUS, FOCUS_WIDTH, style.palette.accent);
