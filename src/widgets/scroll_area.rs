@@ -15,6 +15,8 @@ const BAR_MARGIN: f32 = 3.0;
 /// The part at the side where the pointer grabs the bar.
 const GRAB_WIDTH: f32 = 14.0;
 const MIN_BAR_LENGTH: f32 = 36.0;
+/// What stays visible around the control that the keyboard went to.
+const FOCUS_MARGIN: f32 = 24.0;
 const BAR_OPACITY: f32 = 0.45;
 /// How long the bar stays after the last scrolling.
 const BAR_TIME: Duration = Duration::from_millis(1200);
@@ -79,6 +81,15 @@ impl ScrollArea {
         self.offset = (self.offset.clamp(0.0, hidden) * scale).round() / scale;
         let content = Rect::new(area.x, area.y - self.offset, area.width, content_height);
         let result = ui.clipped(area, |ui| draw(ui, content));
+        if let Some(place) = ui.take_focus_place(content) {
+            let before = self.offset;
+            let top = place.y - content.y - FOCUS_MARGIN;
+            self.reveal(top, place.height + FOCUS_MARGIN * 2.0, area.height);
+            if self.offset != before {
+                self.moved_at = Some(ui.input.now);
+                ui.refresh();
+            }
+        }
 
         let age = self.moved_at.map(|moved_at| ui.input.now - moved_at);
         let is_wide = bar.is_some_and(|bar| bar.is_hovered || bar.is_held);

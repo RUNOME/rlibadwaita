@@ -8,7 +8,11 @@ use rtk::{
     window::{Id, Keysym, Modifiers, Ui},
 };
 
-use super::{ScrollArea, Style, symbol_button};
+use super::{
+    ScrollArea, Style,
+    menu_rows::{BUTTONS_WIDTH, LOOKS_HEIGHT, LookChoice, ZOOM_HEIGHT, ZoomEvent, show_looks, show_zoom},
+    symbol_button,
+};
 
 const ROW_HEIGHT: f32 = 32.0;
 const LINE_HEIGHT: f32 = 13.0;
@@ -61,6 +65,16 @@ pub enum MenuItem<A> {
         less: Option<A>,
         more: Option<A>,
     },
+    /// The size of what a window shows, with actions for less, the usual size and more.
+    Zoom {
+        percent: u32,
+        actions: [A; 3],
+    },
+    /// The style of the desktop, the light and the dark one.
+    Looks {
+        chosen: LookChoice,
+        actions: [A; 3],
+    },
     /// Leads to more actions, which take the place of this menu.
     More {
         label: &'static str,
@@ -106,6 +120,8 @@ impl<A> MenuItem<A> {
     fn height(&self) -> f32 {
         match self {
             MenuItem::Action { .. } | MenuItem::More { .. } | MenuItem::Steps { .. } => ROW_HEIGHT,
+            MenuItem::Zoom { .. } => ZOOM_HEIGHT,
+            MenuItem::Looks { .. } => LOOKS_HEIGHT,
             MenuItem::Heading(_) => HEADING_HEIGHT,
             MenuItem::Line => LINE_HEIGHT,
         }
@@ -119,7 +135,11 @@ impl<A> MenuItem<A> {
     fn is_choice(&self) -> bool {
         matches!(
             self,
-            MenuItem::Action { is_enabled: true, .. } | MenuItem::More { .. } | MenuItem::Steps { .. }
+            MenuItem::Action { is_enabled: true, .. }
+                | MenuItem::More { .. }
+                | MenuItem::Steps { .. }
+                | MenuItem::Zoom { .. }
+                | MenuItem::Looks { .. }
         )
     }
 }
@@ -309,6 +329,7 @@ fn menu_width<A>(ui: &mut Ui, style: &Style, items: &[MenuItem<A>], title: Optio
             MenuItem::Steps { label, .. } => {
                 ui.text.measure(label, style.text()).width + SHORTCUT_GAP + STEP_BUTTON * 2.0
             }
+            MenuItem::Zoom { .. } | MenuItem::Looks { .. } => BUTTONS_WIDTH,
             MenuItem::Heading(text) => ui.text.measure(text, style.small()).width,
             MenuItem::Line => 0.0,
         };
@@ -431,6 +452,19 @@ fn show_row<A: Copy>(ui: &mut Ui, style: &Style, look: RowLook, item: &MenuItem<
             None
         }
         MenuItem::Steps { label, less, more } => show_steps(ui, style, look, label, [*less, *more], row, inside),
+        MenuItem::Zoom { percent, actions } => {
+            let event = show_zoom(ui, style, *percent, look.is_selected, row)?;
+            let [less, reset, more] = *actions;
+            Some(Used::Step(match event {
+                ZoomEvent::Less => less,
+                ZoomEvent::Reset => reset,
+                ZoomEvent::More => more,
+            }))
+        }
+        MenuItem::Looks { chosen, actions } => {
+            let index = show_looks(ui, style, *chosen, look.is_selected, row)?;
+            Some(Used::Step(actions[index]))
+        }
         MenuItem::Action { .. } | MenuItem::More { .. } => show_action(ui, style, look, item, row, inside),
     }
 }
@@ -488,7 +522,11 @@ fn show_action<A: Copy>(
             mark,
         } => (label.as_ref(), *shortcut, *is_enabled, *mark, Used::Action(*action)),
         MenuItem::More { label, .. } => (*label, "", true, Mark::None, Used::More(look.index)),
-        MenuItem::Line | MenuItem::Heading(_) | MenuItem::Steps { .. } => return None,
+        MenuItem::Line
+        | MenuItem::Heading(_)
+        | MenuItem::Steps { .. }
+        | MenuItem::Zoom { .. }
+        | MenuItem::Looks { .. } => return None,
     };
     let id = Id::new(("menu-row", look.index));
     let response = ui.sense(id, row);

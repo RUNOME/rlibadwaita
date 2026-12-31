@@ -1,6 +1,7 @@
 //! Controls for the windows of RUNOME programs.
 
 mod about;
+mod banner;
 mod button;
 mod chooser;
 mod color_picker;
@@ -10,6 +11,7 @@ mod find_field;
 mod header_bar;
 mod list;
 mod menu;
+mod menu_rows;
 mod page;
 mod question;
 mod scroll_area;
@@ -22,6 +24,7 @@ mod toast;
 mod toggle;
 
 pub use about::{About, AboutSheet};
+pub use banner::{Banner, BannerEvent};
 pub use button::{ButtonKind, button, disabled_button, flat_button, symbol_button};
 pub use chooser::{Chooser, ChooserEvent};
 pub use color_picker::{ColorEvent, ColorPicker};
@@ -31,6 +34,7 @@ pub use find_field::{FindEvent, FindField};
 pub use header_bar::HeaderBar;
 pub use list::{HEADING_HEIGHT, ROW_HEIGHT, RowContent, card, heading, list_row};
 pub use menu::{Mark, Menu, MenuItem, popover};
+pub use menu_rows::LookChoice;
 pub use page::{MovableRow, PAGE_MARGIN, Page, RowButton};
 pub use question::{Answer, Item, Question};
 pub use scroll_area::ScrollArea;

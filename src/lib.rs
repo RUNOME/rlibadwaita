@@ -4,6 +4,8 @@ pub mod animation;
 mod dunes;
 pub mod palette;
 #[cfg(feature = "widgets")]
+pub mod single_window;
+#[cfg(feature = "widgets")]
 pub mod widgets;
 
 pub use animation::{Animation, Easing};

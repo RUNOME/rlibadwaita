@@ -42,6 +42,11 @@ impl Style {
         }
     }
 
+    /// Returns the light or dark version with the same accent color.
+    pub fn in_scheme(&self, scheme: ColorScheme) -> Self {
+        Self::with_accent(scheme, Accent::Other(self.palette.accent))
+    }
+
     pub fn text(&self) -> TextStyle {
         TextStyle::new(TEXT_SIZE, self.palette.text)
     }
