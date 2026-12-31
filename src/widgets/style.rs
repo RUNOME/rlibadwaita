@@ -84,6 +84,20 @@ impl Style {
         }
     }
 
+    /// Draws a soft shadow around something that lies over the window.
+    pub fn shadow(&self, ui: &mut Ui, rect: Rect, radius: f32) {
+        const RINGS: u16 = 8;
+        const STRONGEST_OPACITY: f32 = 0.16;
+        const DROP: f32 = 2.0;
+        for ring in 0..RINGS {
+            let distance = f32::from(ring);
+            let share = 1.0 - distance / f32::from(RINGS);
+            let color = Color::BLACK.with_opacity(STRONGEST_OPACITY * share * share);
+            let place = rect.translated(0.0, DROP).inset(-distance - 1.0);
+            ui.canvas.stroke_rounded(place, radius + distance + 1.0, 1.0, color);
+        }
+    }
+
     /// Marks the control that the keyboard uses.
     pub fn focus_ring(&self, ui: &mut Ui, response: Response, rect: Rect, radius: f32) {
         if response.is_focused && ui.is_focus_shown() {

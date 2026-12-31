@@ -55,10 +55,28 @@ pub fn button(ui: &mut Ui, style: &Style, id: Id, rect: Rect, label: &str, kind:
     response
 }
 
+/// Draws a button that cannot be used now.
+pub fn disabled_button(ui: &mut Ui, style: &Style, id: Id, rect: Rect, label: &str, kind: ButtonKind) {
+    const FADED_OPACITY: f32 = 0.5;
+    ui.describe_more(id, rect, PartKind::Button, label, "Not available");
+    let (color, text) = match kind {
+        ButtonKind::Normal => (style.palette.control, style.palette.text),
+        ButtonKind::Suggested => (style.palette.accent.with_opacity(FADED_OPACITY), Color::WHITE),
+        ButtonKind::Destructive => (style.palette.destructive.with_opacity(FADED_OPACITY), Color::WHITE),
+    };
+    ui.canvas.fill_rounded(rect, RADIUS, color);
+    let label_style = rtk::TextStyle {
+        color: text.with_opacity(FADED_OPACITY),
+        ..style.bold().align(Align::Center)
+    };
+    ui.text.draw(ui.canvas, label, rect, label_style);
+}
+
 /// Returns what a button with a symbol does, for people who cannot see it.
 pub(super) fn symbol_name(symbol: &str) -> &str {
     match symbol {
         "edit-find-symbolic" => "Find",
+        "list-add-symbolic" => "Add",
         "folder-new-symbolic" => "New Folder",
         "go-down-symbolic" => "Down",
         "go-next-symbolic" => "Forward",

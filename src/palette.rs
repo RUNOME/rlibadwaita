@@ -89,6 +89,10 @@ pub struct Palette {
     /// A button at rest.
     pub control: Color,
     pub control_hover: Color,
+    /// Between the rows of a card.
+    pub card_line: Color,
+    /// Around cards, which it lifts from the page.
+    pub card_edge: Color,
     pub accent: Color,
     pub accent_text: Color,
     /// Switched on and under the pointer.
@@ -104,6 +108,7 @@ pub struct Palette {
 const DESTRUCTIVE: Color = Color::from_rgb(0xc4_2b_1c);
 const HOVER_OPACITY: f32 = 0.17;
 const CONTROL_OPACITY: f32 = 0.10;
+const CARD_EDGE_OPACITY: f32 = 0.09;
 const ACCENT_HOVER_SHARE: f32 = 0.12;
 const SELECTED_OPACITY: f32 = 0.35;
 const DIM_TEXT_OPACITY: f32 = 0.6;
@@ -124,6 +129,12 @@ impl Palette {
                 0.08,
             ),
         };
+        const LIGHT_CARD_LINE_OPACITY: f32 = 0.07;
+        const DARK_CARD_LINE_OPACITY: f32 = 0.36;
+        let card_line_opacity = match scheme {
+            ColorScheme::Light => LIGHT_CARD_LINE_OPACITY,
+            ColorScheme::Dark => DARK_CARD_LINE_OPACITY,
+        };
         let [window, view, sidebar, card, error_text] = match scheme {
             ColorScheme::Light => [0xfa_fa_fb, 0xff_ff_ff, 0xeb_eb_ed, 0xff_ff_ff, 0xc3_00_00],
             ColorScheme::Dark => [0x22_22_26, 0x1d_1d_20, 0x2e_2e_33, 0x34_34_38, 0xff_93_8c],
@@ -143,6 +154,8 @@ impl Palette {
             popover_border: ink.with_opacity(border_opacity),
             control: ink.with_opacity(CONTROL_OPACITY),
             control_hover: ink.with_opacity(HOVER_OPACITY),
+            card_line: Color::BLACK.with_opacity(card_line_opacity),
+            card_edge: Color::BLACK.with_opacity(CARD_EDGE_OPACITY),
             accent: accent.color(),
             accent_text: Color::WHITE,
             accent_hover: accent.color().mix(Color::WHITE, ACCENT_HOVER_SHARE),

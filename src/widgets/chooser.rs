@@ -17,6 +17,10 @@ const ROW_RADIUS: f32 = 8.0;
 const MARK_SIZE: f32 = 16.0;
 /// Longer lists do not fit without scrolling and can be searched.
 const MAX_PLAIN_ROWS: usize = 9;
+const LIST_PADDING: f32 = 6.0;
+const LIST_RADIUS: f32 = 12.0;
+const LIST_EDGE_GAP: f32 = 6.0;
+const MAX_LIST_WIDTH: f32 = 420.0;
 
 /// What the user decided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +40,8 @@ pub struct Chooser {
     search: TextField,
     scroll: ScrollArea,
     is_new: bool,
+    /// The control the list opens at, or nothing for a list in the middle of the window.
+    anchor: Option<Rect>,
 }
 
 /// Returns the positions of the items that contain a text.
@@ -55,11 +61,71 @@ impl Chooser {
             search: TextField::default(),
             scroll: ScrollArea::default(),
             is_new: true,
+            anchor: None,
         }
+    }
+
+    /// Opens a short list at the control the user just used.
+    pub fn at_control(mut self, ui: &Ui) -> Self {
+        self.anchor = ui.used_place();
+        self
     }
 
     /// Draws the list last, over everything else.
     pub fn show(&mut self, ui: &mut Ui, style: &Style) -> Option<ChooserEvent> {
+        match self.anchor {
+            Some(anchor) => self.show_list(ui, style, anchor),
+            None => self.show_dialog(ui, style),
+        }
+    }
+
+    /// Returns where the list fits, below the control or else above it.
+    fn list_place(&self, ui: &mut Ui, style: &Style, anchor: Rect) -> Rect {
+        const LIST_GAP: f32 = 2.0;
+        let widths = self.items.iter().map(|item| ui.text.measure(item, style.text()).width);
+        let text_width = widths.fold(0.0, f32::max);
+        let width = (text_width + MARK_SIZE + PADDING * 3.0 + LIST_PADDING * 2.0).min(MAX_LIST_WIDTH);
+        let wanted = self.items.len() as f32 * ROW_HEIGHT + LIST_PADDING * 2.0;
+        let below = ui.area.bottom() - LIST_EDGE_GAP - anchor.bottom() - LIST_GAP;
+        let above = anchor.y - LIST_GAP - ui.area.y - LIST_EDGE_GAP;
+        let is_below = wanted <= below || below >= above;
+        let height = wanted.min(if is_below { below } else { above }).max(ROW_HEIGHT);
+        let y = if is_below {
+            anchor.bottom() + LIST_GAP
+        } else {
+            anchor.y - LIST_GAP - height
+        };
+        let x = (anchor.right() - width).max(ui.area.x + LIST_EDGE_GAP);
+        Rect::new(x, y, width, height)
+    }
+
+    fn show_list(&mut self, ui: &mut Ui, style: &Style, anchor: Rect) -> Option<ChooserEvent> {
+        let rect = self.list_place(ui, style, anchor);
+        ui.describe(Id::new("chooser"), rect, PartKind::Menu, self.title);
+        style.shadow(ui, rect, LIST_RADIUS);
+        ui.canvas.fill_rounded(rect, LIST_RADIUS, style.palette.popover);
+        ui.canvas
+            .stroke_rounded(rect, LIST_RADIUS, 1.0, style.palette.popover_border);
+        self.follow_arrows(ui);
+        let list = rect.inset(LIST_PADDING);
+        if std::mem::take(&mut self.is_new) {
+            self.reveal(list.height);
+        }
+        let shown: Vec<usize> = (0..self.items.len()).collect();
+        let picked = self.show_rows(ui, style, list, &shown);
+        // The space around the rows keeps the list open.
+        ui.sense(Id::new("chooser"), rect);
+        let is_accepted = [Keysym::Return, Keysym::KP_Enter, Keysym::space]
+            .into_iter()
+            .any(|key| ui.shortcut(Modifiers::NONE, key));
+        if let Some(position) = picked.or_else(|| is_accepted.then_some(self.cursor)) {
+            return Some(ChooserEvent::Chosen(position));
+        }
+        let is_cancelled = ui.shortcut(Modifiers::NONE, Keysym::Escape) || ui.take_press();
+        is_cancelled.then_some(ChooserEvent::Cancelled)
+    }
+
+    fn show_dialog(&mut self, ui: &mut Ui, style: &Style) -> Option<ChooserEvent> {
         let can_search = self.items.len() > MAX_PLAIN_ROWS;
         let bars = TITLE_HEIGHT * if can_search { 3.0 } else { 2.0 } + PADDING * 4.0;
         let height = (self.items.len() as f32 * ROW_HEIGHT + bars).min(MAX_HEIGHT);

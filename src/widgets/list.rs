@@ -5,11 +5,13 @@ use rtk::{Rect, reader::PartKind, window::Ui};
 use super::Style;
 
 pub const ROW_HEIGHT: f32 = 54.0;
-pub const HEADING_HEIGHT: f32 = 36.0;
+pub const HEADING_HEIGHT: f32 = 38.0;
+/// The part of a heading that holds its text, which leaves some space over the rows.
+const HEADING_LINE_HEIGHT: f32 = 32.0;
 const MARGIN: f32 = 14.0;
 const ICON_SIZE: f32 = 16.0;
 const APP_ICON_SIZE: f32 = 32.0;
-const RADIUS: f32 = 12.0;
+pub(super) const CARD_RADIUS: f32 = 12.0;
 
 /// What a row shows, where empty texts are left out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -23,7 +25,8 @@ pub struct RowContent<'a> {
 
 /// Draws the bold text over a group of rows and returns what is below.
 pub fn heading(ui: &mut Ui, style: &Style, area: Rect, text: &str) -> Rect {
-    let (line, rest) = area.split_top(HEADING_HEIGHT);
+    let (whole, rest) = area.split_top(HEADING_HEIGHT);
+    let (line, _) = whole.split_top(HEADING_LINE_HEIGHT);
     ui.text.draw(ui.canvas, text, line, style.bold());
     ui.describe_text(line, PartKind::Heading, text);
     rest
@@ -32,15 +35,16 @@ pub fn heading(ui: &mut Ui, style: &Style, area: Rect, text: &str) -> Rect {
 /// Draws the background for some rows and returns the rows with what is below.
 pub fn card(ui: &mut Ui, style: &Style, area: Rect, row_count: usize) -> (Vec<Rect>, Rect) {
     let (whole, rest) = area.split_top(row_count as f32 * ROW_HEIGHT);
-    ui.canvas.fill_rounded(whole, RADIUS, style.palette.card);
+    let outside = whole.inset(-1.0);
     ui.canvas
-        .stroke_rounded(whole, RADIUS, 1.0, style.palette.popover_border);
+        .stroke_rounded(outside, CARD_RADIUS + 1.0, 1.0, style.palette.card_edge);
+    ui.canvas.fill_rounded(whole, CARD_RADIUS, style.palette.card);
     let rows: Vec<Rect> = (0..row_count)
         .map(|index| Rect::new(whole.x, whole.y + index as f32 * ROW_HEIGHT, whole.width, ROW_HEIGHT))
         .collect();
     for row in rows.iter().skip(1) {
         let line = Rect::new(row.x, row.y, row.width, 1.0);
-        ui.canvas.fill(line, style.palette.popover_border);
+        ui.canvas.fill(line, style.palette.card_line);
     }
     (rows, rest)
 }

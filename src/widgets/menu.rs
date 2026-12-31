@@ -118,6 +118,7 @@ impl<K: Copy> Menu<K> {
         let rect = self.place(ui, style, items, at);
         self.follow_keys(ui, items);
         ui.describe(Id::new("menu"), rect, PartKind::Menu, "Menu");
+        style.shadow(ui, rect, RADIUS);
         ui.canvas.fill_rounded(rect, RADIUS, style.palette.popover);
         ui.canvas
             .stroke_rounded(rect, RADIUS, 1.0, style.palette.popover_border);

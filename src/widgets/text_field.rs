@@ -16,6 +16,8 @@ const CARET_WIDTH: f32 = 1.5;
 const CARET_INSET: f32 = 7.0;
 const SELECTION_OPACITY: f32 = 0.4;
 const FOCUS_WIDTH: f32 = 2.0;
+/// Room around the caret in a line that has no box.
+const PLAIN_CARET_INSET: f32 = 2.0;
 /// Stands for a letter of a password.
 const DOT: char = '•';
 /// How long the caret is shown and hidden in turn.
@@ -39,9 +41,22 @@ pub struct TextField {
     anchor: usize,
     /// How much text is hidden at the start of a long line.
     hidden: f32,
+    /// Whether the text is a password, even while it is shown.
+    is_password: bool,
     /// Whether dots stand for the letters.
     is_secret: bool,
     grip: Grip,
+}
+
+/// Where a field is and what is around its text.
+#[derive(Clone, Copy)]
+struct Outline {
+    /// The part that reacts to the pointer.
+    whole: Rect,
+    /// The line with the text.
+    line: Rect,
+    has_box: bool,
+    caret_inset: f32,
 }
 
 /// What the user does with the selected text under the pointer.
@@ -65,9 +80,19 @@ impl TextField {
     /// Makes an empty field whose text nobody can read or copy.
     pub fn secret() -> Self {
         Self {
+            is_password: true,
             is_secret: true,
             ..Self::default()
         }
+    }
+
+    pub fn is_password(&self) -> bool {
+        self.is_password
+    }
+
+    /// Returns whether dots stand for the letters now.
+    pub fn is_secret(&self) -> bool {
+        self.is_secret
     }
 
     /// Shows dots in place of the letters, or the letters again.
@@ -217,6 +242,32 @@ impl TextField {
 
     /// Draws the field and returns the last thing the user did with it.
     pub fn show(&mut self, ui: &mut Ui, style: &Style, id: Id, rect: Rect, hint: &str) -> Option<FieldEvent> {
+        let outline = Outline {
+            whole: rect,
+            line: Rect::new(rect.x + PADDING, rect.y, rect.width - PADDING * 2.0, rect.height),
+            has_box: true,
+            caret_inset: CARET_INSET,
+        };
+        self.show_in(ui, style, id, outline, hint)
+    }
+
+    /// Draws only the text of the field, on a line inside of the area that reacts to the pointer.
+    pub fn show_plain(&mut self, ui: &mut Ui, style: &Style, id: Id, whole: Rect, line: Rect) -> Option<FieldEvent> {
+        let outline = Outline {
+            whole,
+            line,
+            has_box: false,
+            caret_inset: PLAIN_CARET_INSET,
+        };
+        self.show_in(ui, style, id, outline, "")
+    }
+
+    fn show_in(&mut self, ui: &mut Ui, style: &Style, id: Id, outline: Outline, hint: &str) -> Option<FieldEvent> {
+        let Outline {
+            whole: rect,
+            line: inside,
+            ..
+        } = outline;
         let has_focus = ui.has_focus(id);
         let mut result = None;
         while has_focus && let Some(event) = take_field_event(ui) {
@@ -234,7 +285,6 @@ impl TextField {
         if response.is_hovered {
             ui.set_cursor(CursorIcon::Text);
         }
-        let inside = Rect::new(rect.x + PADDING, rect.y, rect.width - PADDING * 2.0, rect.height);
         let (shown, place) = self.shown();
         let mut stops = ui.text.caret_stops(&shown, style.text());
         for stop in &mut stops {
@@ -309,7 +359,7 @@ impl TextField {
         self.draw(
             ui,
             style,
-            (rect, inside),
+            outline,
             (&shown, &stops),
             ui.has_focus(id) && ui.input.has_focus,
         );
@@ -317,8 +367,8 @@ impl TextField {
         if !self.is_secret {
             let caret = stops.iter().rev().find(|(stop, _)| *stop <= self.caret);
             let left = inside.x - self.hidden + caret.map_or(0.0, |(_, x)| *x);
-            let height = inside.height - CARET_INSET * 2.0;
-            let caret = Rect::new(left, inside.y + CARET_INSET, CARET_WIDTH, height);
+            let height = inside.height - outline.caret_inset * 2.0;
+            let caret = Rect::new(left, inside.y + outline.caret_inset, CARET_WIDTH, height);
             ui.type_at(id, caret, style.text(), style.palette.control);
         }
         if self.text.is_empty() && ui.input.unfinished_text.is_empty() {
@@ -348,11 +398,18 @@ impl TextField {
         &mut self,
         ui: &mut Ui,
         style: &Style,
-        (rect, inside): (Rect, Rect),
+        outline: Outline,
         (shown, stops): (&str, &[(usize, f32)]),
         is_active: bool,
     ) {
-        ui.canvas.fill_rounded(rect, RADIUS, style.palette.control);
+        let Outline {
+            whole: rect,
+            line: inside,
+            ..
+        } = outline;
+        if outline.has_box {
+            ui.canvas.fill_rounded(rect, RADIUS, style.palette.control);
+        }
         let position = |byte: usize| {
             let stop = stops.iter().rev().find(|(stop, _)| *stop <= byte);
             stop.map_or(0.0, |(_, x)| *x)
@@ -369,8 +426,8 @@ impl TextField {
         let is_caret_shown = is_active && is_blink_on(ui);
         ui.clipped(inside, |ui| {
             let line = Rect::new(inside.x - hidden, inside.y, text_width + 1.0, inside.height);
-            let caret_top = inside.y + CARET_INSET;
-            let caret_height = inside.height - CARET_INSET * 2.0;
+            let caret_top = inside.y + outline.caret_inset;
+            let caret_height = inside.height - outline.caret_inset * 2.0;
             if is_active && !selection.is_empty() {
                 let (start, end) = (position(selection.start), position(selection.end));
                 let marked = Rect::new(line.x + start, caret_top, end - start, caret_height);
@@ -383,17 +440,22 @@ impl TextField {
                 ui.canvas.fill(bar, style.palette.text);
             }
         });
-        if is_active {
+        if is_active && outline.has_box {
             ui.canvas
                 .stroke_rounded(rect, RADIUS, FOCUS_WIDTH, style.palette.accent);
         }
     }
 }
 
-/// Takes the next event for a field but leaves the Tab key to the window.
+/// Takes the next event for a field but leaves the Tab key and those with Alt to the window.
 fn take_field_event(ui: &mut Ui) -> Option<TextEvent> {
-    let is_tab = |event: &rtk::window::Event| matches!(event, rtk::window::Event::Key(press) if [Keysym::Tab, Keysym::ISO_Left_Tab].contains(&press.key));
-    if ui.input.events.first().is_some_and(is_tab) {
+    let is_for_window = |event: &rtk::window::Event| match event {
+        rtk::window::Event::Key(press) => {
+            press.modifiers.is_alt || [Keysym::Tab, Keysym::ISO_Left_Tab].contains(&press.key)
+        }
+        _ => false,
+    };
+    if ui.input.events.first().is_some_and(is_for_window) {
         return None;
     }
     ui.take_text_event()

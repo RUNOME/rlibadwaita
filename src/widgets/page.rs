@@ -1,14 +1,14 @@
 //! Puts headings and rows of settings under each other.
 
 use rtk::{
-    Align, Rect, Size,
+    Align, Color, Rect, Size,
     reader::PartKind,
     window::{Id, Ui},
 };
 
 use super::{
-    ButtonKind, FieldEvent, HEADING_HEIGHT, RowContent, Style, TextField, button, card, heading, list_row, slider,
-    switch,
+    ButtonKind, FieldEvent, HEADING_HEIGHT, RowContent, Style, TextField, button, card, heading, list::CARD_RADIUS,
+    list_row, slider, switch, symbol_button,
 };
 
 pub const PAGE_MARGIN: f32 = 24.0;
@@ -16,6 +16,12 @@ const MAX_WIDTH: f32 = 620.0;
 /// More than any page needs.
 const MAX_HEIGHT: f32 = 100_000.0;
 const GAP: f32 = 12.0;
+/// Between a group and what follows.
+const GROUP_GAP: f32 = 24.0;
+/// Beside and below the rows of a dialog.
+const DIALOG_MARGIN: f32 = 14.0;
+const DIALOG_TOP: f32 = 12.0;
+const DIALOG_BOTTOM: f32 = 23.0;
 const SLIDER_WIDTH: f32 = 220.0;
 const BUTTON_HEIGHT: f32 = 32.0;
 const MARK_SIZE: f32 = 16.0;
@@ -33,6 +39,14 @@ pub struct Page<'a, 'b> {
     rows: std::vec::IntoIter<Rect>,
     /// Keeps apart rows with the same title in different groups.
     group_title: String,
+    /// What stays free below everything.
+    bottom: f32,
+    /// The space that the last thing wants below it.
+    gap: f32,
+    /// Whether the next field for text gets the keyboard.
+    is_focus_wanted: bool,
+    is_submitted: bool,
+    is_dismissed: bool,
 }
 
 /// A button at the end of a row.
@@ -56,18 +70,59 @@ impl<'a, 'b> Page<'a, 'b> {
             top: area.y,
             rows: Vec::new().into_iter(),
             group_title: String::new(),
+            bottom: PAGE_MARGIN,
+            gap: 0.0,
+            is_focus_wanted: false,
+            is_submitted: false,
+            is_dismissed: false,
         }
+    }
+
+    /// Starts below the title bar of a dialog.
+    pub(super) fn in_dialog(ui: &'a mut Ui<'b>, style: &'a Style, area: Rect) -> Self {
+        let width = area.width - DIALOG_MARGIN * 2.0;
+        let mut page = Self::new(ui, style, area);
+        page.rest = Rect::new(area.x + DIALOG_MARGIN, area.y + DIALOG_TOP, width, MAX_HEIGHT);
+        page.bottom = DIALOG_BOTTOM;
+        page
+    }
+
+    /// Gives the keyboard to the next field for text.
+    pub fn focus_next(&mut self) {
+        self.is_focus_wanted = true;
+    }
+
+    /// Returns whether the user pressed Enter in a field.
+    pub(super) fn is_submitted(&self) -> bool {
+        self.is_submitted
+    }
+
+    /// Returns whether the user pressed Escape in a field.
+    pub(super) fn is_dismissed(&self) -> bool {
+        self.is_dismissed
     }
 
     /// Returns how much of the area was used.
     pub fn height(&self) -> f32 {
-        self.rest.y - self.top + PAGE_MARGIN
+        self.rest.y - self.top + self.bottom
+    }
+
+    /// Leaves the space that the last thing wants, up to a limit.
+    fn skip_gap(&mut self, limit: f32) {
+        let gap = std::mem::take(&mut self.gap).min(limit);
+        (_, self.rest) = self.rest.split_top(gap);
     }
 
     /// Takes free space for something special.
     pub fn space(&mut self, height: f32) -> Rect {
+        self.skip_gap(GROUP_GAP);
+        self.take(height)
+    }
+
+    fn take(&mut self, height: f32) -> Rect {
         let (place, rest) = self.rest.split_top(height);
-        (_, self.rest) = rest.split_top(GAP);
+        self.rest = rest;
+        self.gap = GAP;
         place
     }
 
@@ -87,17 +142,42 @@ impl<'a, 'b> Page<'a, 'b> {
 
     /// Starts a group of rows, with a heading unless it is empty.
     pub fn group(&mut self, title: &str, row_count: usize) {
+        self.skip_gap(GROUP_GAP);
         if !title.is_empty() {
             self.rest = heading(self.ui, self.style, self.rest, title);
         }
         let (rows, rest) = card(self.ui, self.style, self.rest, row_count);
         self.rows = rows.into_iter();
         self.group_title = title.to_owned();
-        (_, self.rest) = rest.split_top(GAP);
+        self.rest = rest;
+        self.gap = GROUP_GAP;
+    }
+
+    /// Starts a group with a button beside its heading and returns whether the button was used.
+    pub fn group_with_button(&mut self, title: &str, row_count: usize, symbol: &str) -> bool {
+        const BUTTON_SIZE: f32 = 32.0;
+        self.skip_gap(GROUP_GAP);
+        let top = self.rest;
+        self.group(title, row_count);
+        let place = Rect::new(top.right() - BUTTON_SIZE, top.y, BUTTON_SIZE, BUTTON_SIZE);
+        let button = self.id("add", title);
+        symbol_button(self.ui, self.style, button, place, symbol, false).is_clicked
+    }
+
+    /// Fills the only row of a group that has nothing yet.
+    pub fn nothing(&mut self, text: &str) {
+        let row = self.rows.next().unwrap_or_default();
+        let faded = rtk::TextStyle {
+            color: self.style.palette.dim_text,
+            ..self.style.text().align(Align::Center)
+        };
+        self.ui.text.draw(self.ui.canvas, text, row, faded);
+        self.ui.describe_text(row, PartKind::Text, text);
     }
 
     /// Shows a heading over something other than rows.
     pub fn title(&mut self, text: &str) {
+        self.skip_gap(GROUP_GAP);
         self.rest = heading(self.ui, self.style, self.rest, text);
     }
 
@@ -105,10 +185,29 @@ impl<'a, 'b> Page<'a, 'b> {
         Id::new((kind, &self.group_title, title))
     }
 
+    /// Shows a small text, close to the group above it.
     pub fn note(&mut self, text: &str) {
-        let style = self.style.small();
+        self.paragraph(text, self.style.small());
+    }
+
+    /// Shows what a dialog is about, in its middle.
+    pub fn explanation(&mut self, text: &str) {
+        self.paragraph(text, self.style.text().align(Align::Center));
+    }
+
+    /// Shows a small text that says what has to change.
+    pub fn problem(&mut self, text: &str) {
+        let style = rtk::TextStyle {
+            color: self.style.palette.error_text,
+            ..self.style.small()
+        };
+        self.paragraph(text, style);
+    }
+
+    fn paragraph(&mut self, text: &str, style: rtk::TextStyle) {
+        self.skip_gap(GAP);
         let height = self.ui.text.paragraph_height(text, style, self.rest.width, NOTE_LINES);
-        let place = self.space(height);
+        let place = self.take(height);
         self.ui
             .text
             .draw_paragraph(self.ui.canvas, text, place, style, NOTE_LINES);
@@ -173,6 +272,49 @@ impl<'a, 'b> Page<'a, 'b> {
         is_flipped || response.is_clicked
     }
 
+    /// Draws a row with a switch and a button for more, and returns whether each of them was used.
+    pub fn switch_with_more(&mut self, name: &str, content: RowContent, is_on: bool) -> (bool, bool) {
+        const MORE_SIZE: f32 = 34.0;
+        let row = self.rows.next().unwrap_or_default();
+        let more = Rect::new(
+            row.right() - GAP - MORE_SIZE,
+            row.center().y - MORE_SIZE / 2.0,
+            MORE_SIZE,
+            MORE_SIZE,
+        );
+        let inside = Rect::new(row.x, row.y, more.x - GAP / 2.0 - row.x, row.height);
+        let switch_id = self.id("switch", name);
+        self.ui.name_next(content.title);
+        let is_flipped = switch(self.ui, self.style, switch_id, inside, is_on);
+        let more_id = self.id("more", name);
+        self.ui.name_next(&format!("{} Options", content.title));
+        let more = symbol_button(self.ui, self.style, more_id, more, "emblem-system-symbolic", false);
+        list_row(self.ui, self.style, inside, content);
+        (is_flipped, more.is_clicked)
+    }
+
+    /// Draws a row that is a button as a whole, in the color of a warning if it deletes something.
+    pub fn button_row(&mut self, label: &str, kind: ButtonKind) -> bool {
+        let row = self.rows.next().unwrap_or_default();
+        let id = self.id("button-row", label);
+        let control = self.ui.control(id, row);
+        self.ui.describe(id, row, PartKind::Button, label);
+        let color = self.style.control_color(control, Color::TRANSPARENT);
+        self.ui.canvas.fill_rounded(row, CARD_RADIUS, color);
+        self.style.focus_ring(self.ui, control, row, CARD_RADIUS);
+        let ink = match kind {
+            ButtonKind::Normal => self.style.palette.text,
+            ButtonKind::Suggested => self.style.palette.accent,
+            ButtonKind::Destructive => self.style.palette.error_text,
+        };
+        let text = rtk::TextStyle {
+            color: ink,
+            ..self.style.bold().align(Align::Center)
+        };
+        self.ui.text.draw(self.ui.canvas, label, row, text);
+        control.is_clicked
+    }
+
     /// Draws a row with a slider and returns the value the user chose from 0 to 1.
     pub fn slider(&mut self, content: RowContent, value: f32) -> Option<f32> {
         let inside = self.control_row(content);
@@ -194,18 +336,95 @@ impl<'a, 'b> Page<'a, 'b> {
         field.show(self.ui, self.style, field_id, place, hint)
     }
 
+    /// Draws a row that is a field for text with its name above, and returns what the user did in it.
+    pub fn entry(&mut self, label: &str, field: &mut TextField) -> Option<FieldEvent> {
+        const MARGIN: f32 = 14.0;
+        const LABEL_TOP: f32 = 7.0;
+        const LABEL_HEIGHT: f32 = 18.0;
+        const LINE_HEIGHT: f32 = 22.0;
+        const ICON_PLACE: f32 = 34.0;
+        const ICON_GAP: f32 = 6.0;
+        const RING_OPACITY: f32 = 0.55;
+        const RING_WIDTH: f32 = 2.0;
+        let row = self.rows.next().unwrap_or_default();
+        let id = self.id("entry", label);
+        if std::mem::take(&mut self.is_focus_wanted) {
+            self.ui.focus(id);
+        }
+        let is_active = self.ui.has_focus(id) && self.ui.input.has_focus;
+        let middle = row.center().y - ICON_PLACE / 2.0;
+        let mut end = row.right() - ICON_GAP;
+        let mut take_place = || {
+            end -= ICON_PLACE;
+            Rect::new(end, middle, ICON_PLACE, ICON_PLACE)
+        };
+        let eye = field.is_password().then(&mut take_place);
+        if !is_active {
+            let pencil = take_place();
+            let color = self.style.palette.dim_text;
+            self.style.symbol(self.ui, "document-edit-symbolic", pencil, color);
+        }
+        let end = take_place().right();
+        let line = Rect::new(row.x + MARGIN, row.y, end - row.x - MARGIN, row.height);
+        let is_label_small = is_active || !field.text().is_empty();
+        let (label_place, label_style) = if is_label_small {
+            let place = Rect::new(line.x, line.y + LABEL_TOP, line.width, LABEL_HEIGHT);
+            (place, self.style.small())
+        } else {
+            let faded = rtk::TextStyle {
+                color: self.style.palette.dim_text,
+                ..self.style.text()
+            };
+            (line, faded)
+        };
+        self.ui.text.draw(self.ui.canvas, label, label_place, label_style);
+        let text = Rect::new(line.x, line.y + LABEL_TOP + LABEL_HEIGHT, line.width, LINE_HEIGHT);
+        self.ui.name_next(label);
+        let reaction = Rect::new(row.x, row.y, end - row.x, row.height);
+        let event = field.show_plain(self.ui, self.style, id, reaction, text);
+        if is_active {
+            let color = self.style.palette.accent.with_opacity(RING_OPACITY);
+            self.ui.canvas.stroke_rounded(row, CARD_RADIUS, RING_WIDTH, color);
+        }
+        // The Tab key goes from the text to the eye.
+        if let Some(place) = eye {
+            self.show_eye(label, place, field);
+        }
+        self.is_submitted |= event == Some(FieldEvent::Submitted);
+        self.is_dismissed |= event == Some(FieldEvent::Dismissed);
+        if event == Some(FieldEvent::Changed) {
+            // What the rest of the page makes of the text was found before this letter.
+            self.ui.refresh();
+        }
+        event
+    }
+
+    /// Draws the button that shows or hides a password.
+    fn show_eye(&mut self, label: &str, place: Rect, field: &mut TextField) {
+        let symbol = if field.is_secret() {
+            "view-reveal-symbolic"
+        } else {
+            "view-conceal-symbolic"
+        };
+        let id = self.id("eye", label);
+        if symbol_button(self.ui, self.style, id, place, symbol, false).is_clicked {
+            field.set_secret(!field.is_secret());
+            self.ui.refresh();
+        }
+    }
+
     /// Draws a row with a text at its end.
     pub fn value(&mut self, content: RowContent, value: &str) {
         let inside = self.control_row(content);
         self.describe_row(inside, content, value);
-        self.end_text(inside, value);
+        self.end_text(inside, value, self.style.palette.dim_text);
     }
 
-    fn end_text(&mut self, inside: Rect, value: &str) {
+    fn end_text(&mut self, inside: Rect, value: &str, color: Color) {
         let width = inside.width * VALUE_SHARE;
         let place = Rect::new(inside.right() - width, inside.y, width, inside.height);
         let style = rtk::TextStyle {
-            color: self.style.palette.dim_text,
+            color,
             ..self.style.text().align(Align::End)
         };
         self.ui.text.draw(self.ui.canvas, value, place, style);
@@ -216,8 +435,19 @@ impl<'a, 'b> Page<'a, 'b> {
         self.choice_with_room(content, value).0
     }
 
+    /// Draws a row with a list of values that opens below it, and returns whether it was used.
+    pub fn drop_down(&mut self, content: RowContent, value: &str) -> bool {
+        let color = self.style.palette.text;
+        self.leading_row(content, value, "pan-down-symbolic", color).0
+    }
+
     /// Draws a row that leads to more choices and returns whether it was used, with the space before its arrow.
     pub fn choice_with_room(&mut self, content: RowContent, value: &str) -> (bool, Rect) {
+        let color = self.style.palette.dim_text;
+        self.leading_row(content, value, "go-next-symbolic", color)
+    }
+
+    fn leading_row(&mut self, content: RowContent, value: &str, symbol: &str, value_color: Color) -> (bool, Rect) {
         let row = self.rows.next().unwrap_or_default();
         let id = self.id("choice", content.title);
         let control = self.ui.control(id, row);
@@ -229,10 +459,9 @@ impl<'a, 'b> Page<'a, 'b> {
         self.style.focus_ring(self.ui, control, row, GAP);
         let inside = list_row(self.ui, self.style, row, content);
         let arrow = Rect::new(inside.right() - MARK_SIZE, inside.y, MARK_SIZE, inside.height);
-        self.style
-            .symbol(self.ui, "go-next-symbolic", arrow, self.style.palette.dim_text);
+        self.style.symbol(self.ui, symbol, arrow, self.style.palette.text);
         let (text, _) = inside.split_left(inside.width - MARK_SIZE - GAP);
-        self.end_text(text, value);
+        self.end_text(text, value, value_color);
         (control.is_clicked, text)
     }
 
