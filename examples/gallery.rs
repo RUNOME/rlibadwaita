@@ -9,6 +9,8 @@ use rtk::{
     window::{App, Id, Keysym, Modifiers, Request, Ui, WindowError, WindowOptions, run},
 };
 
+/// The width of a switch with the space before it.
+const SWITCH_SPACE: f32 = 58.0;
 const MARGIN: f32 = 18.0;
 const FIELD_HEIGHT: f32 = 36.0;
 const LIST_LENGTH: usize = 12;
@@ -90,7 +92,7 @@ impl Gallery {
                 if switch(ui, style, id, end, switches[index]) {
                     switches[index] = !switches[index];
                 }
-                list_row(ui, style, row, content);
+                list_row(ui, style, row, content, SWITCH_SPACE);
             }
         });
     }

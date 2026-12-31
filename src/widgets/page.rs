@@ -8,7 +8,7 @@ use rtk::{
 
 use super::{
     ButtonKind, FieldEvent, HEADING_HEIGHT, RowContent, Style, TextField, button, card, heading, list::CARD_RADIUS,
-    list_row, radio_mark, slider, switch, symbol_button,
+    list::row_inside, list_row, radio_mark, slider, switch, symbol_button, toggle::SWITCH_WIDTH,
 };
 
 pub const PAGE_MARGIN: f32 = 24.0;
@@ -281,7 +281,8 @@ impl<'a, 'b> Page<'a, 'b> {
 
     /// Draws the next row of the group and returns its inside.
     pub fn row(&mut self, content: RowContent) -> Rect {
-        let inside = self.control_row(content);
+        let row = self.rows.next().unwrap_or_default();
+        let inside = list_row(self.ui, self.style, row, content, 0.0);
         self.describe_row(inside, content, "");
         inside
     }
@@ -293,10 +294,12 @@ impl<'a, 'b> Page<'a, 'b> {
         self.ui.describe_text(row, PartKind::Text, &said.join(", "));
     }
 
-    /// Draws a row whose control has the title of the row as its name.
-    fn control_row(&mut self, content: RowContent) -> Rect {
+    /// Draws a row whose control has the title of the row as its name, and returns the space for the control.
+    fn control_row(&mut self, content: RowContent, wanted_width: f32) -> Rect {
         let row = self.rows.next().unwrap_or_default();
-        list_row(self.ui, self.style, row, content)
+        let width = wanted_width.min(row_inside(row).width * VALUE_SHARE);
+        let inside = list_row(self.ui, self.style, row, content, width + GAP);
+        Rect::new(inside.right() - width, inside.y, width, inside.height)
     }
 
     /// Draws a row with a switch and returns whether the user flipped it.
@@ -313,7 +316,7 @@ impl<'a, 'b> Page<'a, 'b> {
         let is_flipped = switch(self.ui, self.style, switch_id, inside, is_on);
         let row_id = self.id("row", name);
         let response = self.ui.sense(row_id, row);
-        list_row(self.ui, self.style, row, content);
+        list_row(self.ui, self.style, row, content, SWITCH_WIDTH + GAP);
         is_flipped || response.is_clicked
     }
 
@@ -334,7 +337,7 @@ impl<'a, 'b> Page<'a, 'b> {
         let more_id = self.id("more", name);
         self.ui.name_next(&format!("{} Options", content.title));
         let more = symbol_button(self.ui, self.style, more_id, more, "emblem-system-symbolic", false);
-        list_row(self.ui, self.style, inside, content);
+        list_row(self.ui, self.style, inside, content, SWITCH_WIDTH + GAP);
         (is_flipped, more.is_clicked)
     }
 
@@ -343,16 +346,16 @@ impl<'a, 'b> Page<'a, 'b> {
         let place = self.rows.next().unwrap_or_default();
         self.describe_row(place, content, "");
         let (_, rest) = place.split_left(HANDLE_WIDTH - GAP);
-        list_row(self.ui, self.style, rest, content);
+        list_row(self.ui, self.style, rest, content, 0.0);
     }
 
-    /// Draws a row with a switch that goes to another place by its handle or from a menu.
-    pub fn movable_switch(&mut self, content: RowContent, is_on: bool) -> MovableRow {
+    /// Draws a row with a switch that can be moved by its handle or a menu, in a group where titles may appear twice.
+    pub fn movable_switch(&mut self, name: &str, content: RowContent, is_on: bool) -> MovableRow {
         const MORE_SIZE: f32 = 34.0;
         const SYMBOL_BUTTON_GAP: f32 = 6.0;
         let place = self.rows.next().unwrap_or_default();
         let (handle, rest) = place.split_left(HANDLE_WIDTH);
-        let handle_id = self.id("handle", content.title);
+        let handle_id = self.id("handle", name);
         let is_held = self.ui.sense(handle_id, handle).is_held;
         if is_held || self.ui.input.pointer.is_some_and(|at| handle.contains(at)) {
             let cursor = if is_held {
@@ -366,14 +369,14 @@ impl<'a, 'b> Page<'a, 'b> {
         self.style.symbol(self.ui, "list-drag-handle-symbolic", handle, ink);
         let more_center = Point::new(rest.right() - SYMBOL_BUTTON_GAP - MORE_SIZE / 2.0, rest.center().y);
         let more = Rect::centered_at(more_center, Size::new(MORE_SIZE, MORE_SIZE));
-        let more_id = self.id("more", content.title);
+        let more_id = self.id("more", name);
         self.ui.name_next(&format!("Move {}", content.title));
         let more_button = symbol_button(self.ui, self.style, more_id, more, "view-more-symbolic", false);
         let inside = Rect::new(rest.x - GAP, rest.y, more.x - rest.x + GAP / 2.0, rest.height);
-        let switch_id = self.id("switch", content.title);
+        let switch_id = self.id("switch", name);
         self.ui.name_next(content.title);
         let is_flipped = switch(self.ui, self.style, switch_id, inside, is_on);
-        list_row(self.ui, self.style, inside, content);
+        list_row(self.ui, self.style, inside, content, SWITCH_WIDTH + GAP);
         MovableRow {
             place,
             is_flipped,
@@ -424,7 +427,7 @@ impl<'a, 'b> Page<'a, 'b> {
             end = place.x - GAP;
         }
         let inside = Rect::new(row.x, row.y, end - row.x, row.height);
-        list_row(self.ui, self.style, inside, content);
+        list_row(self.ui, self.style, inside, content, 0.0);
         let Some((more, (more_symbol, label))) = more else {
             return (control.is_clicked, false);
         };
@@ -462,9 +465,7 @@ impl<'a, 'b> Page<'a, 'b> {
 
     /// Draws a row with a slider and returns the value the user chose from 0 to 1.
     pub fn slider(&mut self, content: RowContent, value: f32) -> Option<f32> {
-        let inside = self.control_row(content);
-        let width = SLIDER_WIDTH.min(inside.width * VALUE_SHARE);
-        let place = Rect::new(inside.right() - width, inside.y, width, inside.height);
+        let place = self.control_row(content, SLIDER_WIDTH);
         let slider_id = self.id("slider", content.title);
         self.ui.name_next(content.title);
         slider(self.ui, self.style, slider_id, place, value)
@@ -472,10 +473,9 @@ impl<'a, 'b> Page<'a, 'b> {
 
     /// Draws a row with a field for text and returns what the user did in it.
     pub fn field(&mut self, content: RowContent, field: &mut TextField, hint: &str) -> Option<FieldEvent> {
-        let inside = self.control_row(content);
-        let width = inside.width * VALUE_SHARE;
-        let top = inside.center().y - BUTTON_HEIGHT / 2.0;
-        let place = Rect::new(inside.right() - width, top, width, BUTTON_HEIGHT);
+        let space = self.control_row(content, f32::INFINITY);
+        let top = space.center().y - BUTTON_HEIGHT / 2.0;
+        let place = Rect::new(space.x, top, space.width, BUTTON_HEIGHT);
         let field_id = self.id("field", content.title);
         self.ui.name_next(content.title);
         field.show(self.ui, self.style, field_id, place, hint)
@@ -560,9 +560,20 @@ impl<'a, 'b> Page<'a, 'b> {
 
     /// Draws a row with a text at its end.
     pub fn value(&mut self, content: RowContent, value: &str) {
-        let inside = self.control_row(content);
+        let row = self.rows.next().unwrap_or_default();
+        let control_width = self.value_width(row, value);
+        let inside = list_row(self.ui, self.style, row, content, control_width);
         self.describe_row(inside, content, value);
         self.end_text(inside, value, self.style.palette.dim_text);
+    }
+
+    /// Returns how much of a row belongs to the text at its end, with the space before it.
+    fn value_width(&mut self, row: Rect, value: &str) -> f32 {
+        if value.is_empty() {
+            return 0.0;
+        }
+        let width = self.ui.text.measure(value, self.style.text()).width;
+        width.min(row_inside(row).width * VALUE_SHARE) + GAP
     }
 
     fn end_text(&mut self, inside: Rect, value: &str, color: Color) {
@@ -602,7 +613,8 @@ impl<'a, 'b> Page<'a, 'b> {
         let color = self.style.control_color(control, rtk::Color::TRANSPARENT);
         self.ui.canvas.fill_rounded(row, GAP, color);
         self.style.focus_ring(self.ui, control, row, GAP);
-        let inside = list_row(self.ui, self.style, row, content);
+        let control_width = self.value_width(row, value) + MARK_SIZE + GAP;
+        let inside = list_row(self.ui, self.style, row, content, control_width);
         let arrow = Rect::new(inside.right() - MARK_SIZE, inside.y, MARK_SIZE, inside.height);
         self.style.symbol(self.ui, symbol, arrow, self.style.palette.text);
         let (text, _) = inside.split_left(inside.width - MARK_SIZE - GAP);
@@ -624,7 +636,7 @@ impl<'a, 'b> Page<'a, 'b> {
         let color = self.style.control_color(control, rtk::Color::TRANSPARENT);
         self.ui.canvas.fill_rounded(row, GAP, color);
         self.style.focus_ring(self.ui, control, row, GAP);
-        let inside = list_row(self.ui, self.style, row, content);
+        let inside = list_row(self.ui, self.style, row, content, MARK_SIZE + GAP);
         if is_chosen {
             let mark = Rect::new(inside.right() - MARK_SIZE, inside.y, MARK_SIZE, inside.height);
             self.style
@@ -646,7 +658,7 @@ impl<'a, 'b> Page<'a, 'b> {
         self.ui.canvas.fill_rounded(row, CARD_RADIUS, color);
         self.style.focus_ring(self.ui, control, row, CARD_RADIUS);
         let (circle, rest) = row.split_left(CIRCLE_PLACE);
-        list_row(self.ui, self.style, rest, content);
+        list_row(self.ui, self.style, rest, content, 0.0);
         let center = rtk::Point::new(circle.x + CIRCLE_CENTER, row.center().y);
         radio_mark(self.ui, self.style, center, is_chosen);
         control.is_clicked && !is_chosen
@@ -657,12 +669,13 @@ impl<'a, 'b> Page<'a, 'b> {
         const PADDING: f32 = 12.0;
         const RADIUS: f32 = 9.0;
         const EDGE: f32 = 2.0;
-        let inside = self.control_row(content);
         let widths: Vec<f32> = names
             .iter()
             .map(|name| self.ui.text.measure(name, self.style.bold()).width.ceil() + PADDING * 2.0)
             .collect();
         let whole_width = widths.iter().sum::<f32>() + EDGE * 2.0;
+        let row = self.rows.next().unwrap_or_default();
+        let inside = list_row(self.ui, self.style, row, content, whole_width + GAP);
         let top = inside.center().y - BUTTON_HEIGHT / 2.0;
         let whole = Rect::new(inside.right() - whole_width, top, whole_width, BUTTON_HEIGHT);
         let palette = &self.style.palette;
@@ -725,7 +738,7 @@ impl<'a, 'b> Page<'a, 'b> {
             }
         }
         let text = Rect::new(row.x, row.y, end - row.x, row.height);
-        list_row(self.ui, self.style, text, content);
+        list_row(self.ui, self.style, text, content, 0.0);
         used
     }
 }

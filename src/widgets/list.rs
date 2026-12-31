@@ -49,10 +49,15 @@ pub fn card(ui: &mut Ui, style: &Style, area: Rect, row_count: usize) -> (Vec<Re
     (rows, rest)
 }
 
-/// Draws one row and returns the space for a control at its end, which alone reacts to the user.
-pub fn list_row(ui: &mut Ui, style: &Style, row: Rect, content: RowContent) -> Rect {
-    let mut inside = Rect::new(row.x + MARGIN, row.y, row.width - MARGIN * 2.0, row.height);
-    let whole = inside;
+/// Returns the part of a row between its margins.
+pub(super) fn row_inside(row: Rect) -> Rect {
+    Rect::new(row.x + MARGIN, row.y, row.width - MARGIN * 2.0, row.height)
+}
+
+/// Draws one row with texts that end before the control at its end, and returns the space between its margins.
+pub fn list_row(ui: &mut Ui, style: &Style, row: Rect, content: RowContent, control_width: f32) -> Rect {
+    let whole = row_inside(row);
+    let (mut inside, _) = whole.split_left((whole.width - control_width).max(0.0));
     if let Some(symbol) = content.symbol {
         let (icon, rest) = inside.split_left(ICON_SIZE + MARGIN);
         let icon = Rect::new(icon.x, icon.y, ICON_SIZE, icon.height);
