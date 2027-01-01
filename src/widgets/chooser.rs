@@ -40,6 +40,8 @@ pub struct Chooser {
     search: TextField,
     scroll: ScrollArea,
     is_new: bool,
+    /// Whether somebody else looks for the items that fit to the search.
+    is_finder: bool,
     /// The control the list opens at, or nothing for a list in the middle of the window.
     anchor: Option<Rect>,
 }
@@ -61,7 +63,36 @@ impl Chooser {
             search: TextField::default(),
             scroll: ScrollArea::default(),
             is_new: true,
+            is_finder: false,
             anchor: None,
+        }
+    }
+
+    /// Asks for something from a collection that is too large for a list, whose owner sets the items after each search.
+    pub fn finder(title: &'static str) -> Self {
+        Self {
+            is_finder: true,
+            ..Self::new(title, Vec::new(), None)
+        }
+    }
+
+    /// Returns what the user looks for.
+    pub fn searched(&self) -> &str {
+        self.search.text()
+    }
+
+    /// Replaces the list with what was found.
+    pub fn set_items(&mut self, items: Vec<String>) {
+        self.items = items;
+        self.cursor = 0;
+    }
+
+    /// Returns the positions of the items that fit to the search.
+    fn shown(&self) -> Vec<usize> {
+        if self.is_finder {
+            (0..self.items.len()).collect()
+        } else {
+            matching(&self.items, self.search.text())
         }
     }
 
@@ -126,9 +157,14 @@ impl Chooser {
     }
 
     fn show_dialog(&mut self, ui: &mut Ui, style: &Style) -> Option<ChooserEvent> {
-        let can_search = self.items.len() > MAX_PLAIN_ROWS;
+        let can_search = self.is_finder || self.items.len() > MAX_PLAIN_ROWS;
         let bars = TITLE_HEIGHT * if can_search { 3.0 } else { 2.0 } + PADDING * 4.0;
-        let height = (self.items.len() as f32 * ROW_HEIGHT + bars).min(MAX_HEIGHT);
+        let wanted = self.items.len() as f32 * ROW_HEIGHT + bars;
+        let height = if self.is_finder {
+            MAX_HEIGHT
+        } else {
+            wanted.min(MAX_HEIGHT)
+        };
         let rect = draw_dialog(ui, style, Size::new(WIDTH, height));
         ui.describe(Id::new("chooser"), rect, PartKind::Dialog, self.title);
         let (title, mut rest) = rect.inset(PADDING).split_top(TITLE_HEIGHT);
@@ -158,7 +194,7 @@ impl Chooser {
         }
         let (list, bottom) = rest.split_top(rest.height - TITLE_HEIGHT - PADDING);
         let (_, bottom) = bottom.split_top(PADDING);
-        let shown = matching(&self.items, self.search.text());
+        let shown = self.shown();
         self.cursor = self.cursor.min(shown.len().saturating_sub(1));
         if is_new {
             self.reveal(list.height);
@@ -188,7 +224,7 @@ impl Chooser {
 
     /// Moves through the list before the search field can take the keys.
     fn follow_arrows(&mut self, ui: &mut Ui) {
-        let count = matching(&self.items, self.search.text()).len();
+        let count = self.shown().len();
         let mut has_moved = false;
         while ui.shortcut(Modifiers::NONE, Keysym::Down) {
             self.cursor = (self.cursor + 1).min(count.saturating_sub(1));
